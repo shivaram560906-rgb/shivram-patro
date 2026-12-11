@@ -44,7 +44,7 @@ body{
   line-height:1.45;
   -webkit-font-smoothing:antialiased;
 }
-.container{max-width:1400px;margin:0 auto;padding:12px}
+.container{max-width:1400px;margin:0 auto;padding:12px;overflow-x:clip}
 
 /* शीर्ष मुख्य इन्टरफेस र ४-विकल्प हब */
 .patro-header{
@@ -153,10 +153,12 @@ body{
 }
 .patro-toolbar label{
   display:flex;flex-direction:column;gap:3px;font-weight:700;font-size:.82rem;color:#5c1111;
+  min-width:0;max-width:100%;
 }
 .patro-toolbar select{
   font:inherit;padding:7px 11px;border-radius:6px;border:1px solid #a8957a;
   background:#fff;color:#111;font-weight:700;font-size:.9rem;cursor:pointer;
+  width:100%;max-width:100%;min-width:0;text-overflow:ellipsis;
 }
 .patro-toolbar-btns{display:flex;gap:8px;flex-wrap:wrap;margin-left:auto}
 .patro-toolbar-btns button{
@@ -464,6 +466,13 @@ mark.hl{background:#fff176;color:#000;padding:0 2px;border-radius:2px}
 }
 .placeholder-box h2{margin-top:0;color:#7c1919}
 
+.notif-banner{
+  display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;
+  background:#fff8e1;color:#4e2600;border:1.5px solid #ffb300;border-radius:8px;
+  padding:10px 14px;margin-bottom:12px;font-family:"Noto Sans Devanagari",sans-serif;font-size:.9rem;font-weight:700;
+}
+.notif-banner-actions{display:flex;gap:8px;flex-wrap:wrap}
+
 .patro-footer{
   padding:14px;color:var(--fg);font-size:.9rem;font-weight:600;border-top:1px solid #8c7a62;
   margin-top:16px;text-align:center;font-family:"Noto Sans Devanagari",sans-serif;
@@ -480,10 +489,11 @@ mark.hl{background:#fff176;color:#000;padding:0 2px;border-radius:2px}
   input,select{font-size:16px !important;min-height:40px}
   button{min-height:38px}
 
-  .patro-toolbar{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:10px}
-  .patro-toolbar label:first-child{grid-column:1 / -1}
-  .patro-toolbar-btns{grid-column:1 / -1;margin-left:0;display:grid;grid-template-columns:1fr 1fr;gap:6px}
-  .patro-toolbar-btns button{width:100%}
+  .patro-toolbar{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,.8fr);gap:8px;padding:10px}
+  .patro-toolbar label{width:100%;min-width:0}
+  .patro-toolbar label:nth-child(3){grid-column:1 / -1}
+  .patro-toolbar-btns{grid-column:1 / -1;margin-left:0;display:grid;grid-template-columns:1fr 1fr;gap:6px;width:100%}
+  .patro-toolbar-btns button{width:100%;min-width:0;padding:8px 6px}
 
   /* पात्रो तालिकामा बायाँतिरको 'गते' र 'बार' स्तम्भ स्क्रोल गर्दा अड्काउने */
   table.himal-table th:first-child,
@@ -589,7 +599,14 @@ mark.hl{background:#fff176;color:#000;padding:0 2px;border-radius:2px}
 @media print{
   body{background:#fff;color:#000;font-size:9pt}
   .container{max-width:none;padding:0}
-  .patro-header,.patro-toolbar,.main-hub,.mobile-scroll-hint,.patro-footer{display:none}
+  .patro-header,.patro-toolbar,.main-hub,.mobile-scroll-hint,.notif-banner{
+  display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;
+  background:#fff8e1;color:#4e2600;border:1.5px solid #ffb300;border-radius:8px;
+  padding:10px 14px;margin-bottom:12px;font-family:"Noto Sans Devanagari",sans-serif;font-size:.9rem;font-weight:700;
+}
+.notif-banner-actions{display:flex;gap:8px;flex-wrap:wrap}
+
+.patro-footer{display:none}
   .patro-main{border:none;padding:0;background:#fff;box-shadow:none}
   .himal-sheet{box-shadow:none;margin:0;padding:6px 8px;page-break-after:always;break-after:page}
   .himal-sheet:last-child{page-break-after:auto;break-after:auto}

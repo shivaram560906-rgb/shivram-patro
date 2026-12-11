@@ -55,5 +55,5 @@ const server = http.createServer((req, res) => {
 });
 
 server.listen(PORT, () => {
-  console.log(`Himal Panchangam server running on port ${PORT}`);
+  console.log(`Shivram Panchangam server running on port ${PORT}`);
 });
