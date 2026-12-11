@@ -73,6 +73,9 @@ const closeModalBtn = document.getElementById("closeModalBtn");
 const cancelModalBtn = document.getElementById("cancelModalBtn");
 const jsonImportInput = document.getElementById("jsonImportInput");
 const gotraImportInput = document.getElementById("gotraImportInput");
+const notifBanner = document.getElementById("notifBanner");
+const allowNotifBtn = document.getElementById("allowNotifBtn");
+const dismissNotifBtn = document.getElementById("dismissNotifBtn");
 
 // ================== १. पात्रो खण्ड ==================
 for (let y = 2000; y <= 2200; y++) {
@@ -361,7 +364,7 @@ function renderHimalPaksha(pk, pageNo, today) {
       <div>${renderGrahaTable(`पक्षान्त (${endLabel}) स्पष्टग्रह`, pk.posEnd)}</div>
     </div>
     ${overflowBoxHtml}
-    <div class="himal-page-foot">हिमाल <span class="pg-badge">${dig(pageNo)}</span> पञ्चाङ्ग</div>
+    <div class="himal-page-foot">शिवराम <span class="pg-badge">${dig(pageNo)}</span> पञ्चाङ्ग</div>
   </section>`;
 }
 
@@ -1287,9 +1290,127 @@ gotraImportInput.addEventListener("change", e => {
   gotraImportInput.value = "";
 });
 
+// ================== ५. ब्राउजर नोटिफिकेसन (३ दिन बाँकी दैनिक सूचना) ==================
+const NOTIF_SENT_KEY = "patro_notif_sent_v1";
+
+function loadNotifLog() {
+  try {
+    if (typeof localStorage !== "undefined") {
+      const raw = localStorage.getItem(NOTIF_SENT_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === "object") return parsed;
+      }
+    }
+  } catch (_) {}
+  return {};
+}
+
+function saveNotifLog(log) {
+  try {
+    if (typeof localStorage !== "undefined") {
+      localStorage.setItem(NOTIF_SENT_KEY, JSON.stringify(log));
+    }
+  } catch (_) {}
+}
+
+function dispatchDaily3DayNotifications() {
+  if (typeof Notification === "undefined" || Notification.permission !== "granted") return 0;
+  const now = new Date();
+  const todayKey = `${now.getFullYear()}-${p2(now.getMonth() + 1)}-${p2(now.getDate())}`;
+  const { events } = computeNotifications(now);
+  const dueEvents = events.filter(ev => ev.daysLeft >= 0 && ev.daysLeft <= 3);
+  if (!dueEvents.length) return 0;
+
+  const log = loadNotifLog();
+  // पुराना मितिका लग सफा गर्ने (आजको मात्र राख्ने)
+  const cleanLog = {};
+  if (log[todayKey]) cleanLog[todayKey] = { ...log[todayKey] };
+  else cleanLog[todayKey] = {};
+
+  let sentCount = 0;
+  for (const ev of dueEvents) {
+    const evId = `${ev.name}::${ev.rel}::${ev.tithiLabel}`;
+    if (cleanLog[todayKey][evId]) continue;
+
+    const whenText = ev.daysLeft === 0
+      ? "आज !"
+      : (ev.daysLeft === 1 ? "भोलि (१ दिन बाँकी)" : `${dig(ev.daysLeft)} दिन बाँकी`);
+    const bs = ev.day.bs;
+    const bsStr = bs ? `${dig(ev.year)} ${bs.monthName} ${dig(bs.gate)} (${P.WEEK[ev.day.wd]})` : "";
+    const title = `🙏 ${whenText} — ${ev.name}`;
+    const body = `${ev.rel} · ${ev.tithiLabel}\nमिति: ${bsStr}`;
+
+    try {
+      const n = new Notification(title, {
+        body,
+        tag: `${todayKey}::${evId}`
+      });
+      n.onclick = () => {
+        if (typeof window.focus === "function") window.focus();
+        jumpToPatroDate(ev.year, ev.day.j);
+      };
+      cleanLog[todayKey][evId] = true;
+      sentCount++;
+    } catch (_) {}
+  }
+
+  saveNotifLog(cleanLog);
+  return sentCount;
+}
+
+function syncNotifBanner() {
+  if (!notifBanner) return;
+  if (typeof Notification === "undefined" || Notification.permission !== "default") {
+    notifBanner.hidden = true;
+    return;
+  }
+  notifBanner.hidden = false;
+}
+
+function requestNotificationAccess() {
+  if (typeof Notification === "undefined") return;
+  try {
+    const res = Notification.requestPermission();
+    if (res && typeof res.then === "function") {
+      res.then(perm => {
+        syncNotifBanner();
+        if (perm === "granted") dispatchDaily3DayNotifications();
+      }).catch(() => syncNotifBanner());
+    }
+  } catch (_) {
+    syncNotifBanner();
+  }
+}
+
+function initNotifications() {
+  if (typeof Notification === "undefined") return;
+  if (Notification.permission === "granted") {
+    syncNotifBanner();
+    dispatchDaily3DayNotifications();
+  } else if (Notification.permission === "default") {
+    syncNotifBanner();
+    requestNotificationAccess();
+  } else {
+    syncNotifBanner();
+  }
+}
+
+if (allowNotifBtn) allowNotifBtn.addEventListener("click", requestNotificationAccess);
+if (dismissNotifBtn) dismissNotifBtn.addEventListener("click", () => { if (notifBanner) notifBanner.hidden = true; });
+if (typeof document !== "undefined" && typeof document.addEventListener === "function") {
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) dispatchDaily3DayNotifications();
+  });
+}
+if (typeof setInterval === "function") {
+  setInterval(dispatchDaily3DayNotifications, 60 * 60 * 1000);
+}
+
 // सुरुवात (पात्रो पहिले खुला हुन्छ)
 yajmanList = loadYajmans();
 gotraList = loadGotras();
 updateHubBadges();
 goToday();
+initNotifications();
 })();
