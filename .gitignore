@@ -1,0 +1,5 @@
+node_modules/
+*.pdf
+2083_extracted.txt
+.DS_Store
+Thumbs.db
