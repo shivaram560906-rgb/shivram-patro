@@ -71,6 +71,13 @@ const tithiRowsContainer = document.getElementById("tithiRowsContainer");
 const addTithiRowBtn = document.getElementById("addTithiRowBtn");
 const closeModalBtn = document.getElementById("closeModalBtn");
 const cancelModalBtn = document.getElementById("cancelModalBtn");
+const deleteModalBtn = document.getElementById("deleteModalBtn");
+const detailModalEl = document.getElementById("yajmanDetailModal");
+const detailModalTitle = document.getElementById("detailModalTitle");
+const detailModalBody = document.getElementById("detailModalBody");
+const closeDetailBtn = document.getElementById("closeDetailBtn");
+const detailCloseBtn = document.getElementById("detailCloseBtn");
+const detailEditBtn = document.getElementById("detailEditBtn");
 const jsonImportInput = document.getElementById("jsonImportInput");
 const gotraImportInput = document.getElementById("gotraImportInput");
 const notifBanner = document.getElementById("notifBanner");
@@ -659,32 +666,19 @@ function renderYajmanTab() {
                <tr>
                  <th>बाँकी दिन</th>
                  <th>यजमान नाम</th>
-                 <th>गोत्र / सम्पर्क</th>
-                 <th>कसको लागि</th>
-                 <th>तिथि</th>
-                 <th>आगामी पात्रो मिति (१२ घडी नियम सहित)</th>
-                 <th>कार्य</th>
+                 <th>कसको तिथि</th>
+                 <th>तिथि मिति</th>
                </tr>
              </thead>
              <tbody>
                ${filteredEvents.map(ev => {
                  const bs = ev.day.bs;
                  const bsDateStr = bs ? `${dig(ev.year)} ${bs.monthName} ${dig(bs.gate)} (${P.WEEK[ev.day.wd]})` : "";
-                 const adStr = dig(`${ev.day.y}-${p2(ev.day.m)}-${p2(ev.day.d)}`);
-                 return `<tr>
+                 return `<tr class="js-yj-row" data-yidx="${ev.entryIndex}">
                    <td data-label="बाँकी दिन">${daysBadgeHtml(ev.daysLeft)}</td>
                    <td data-label="यजमान नाम"><strong>${esc(ev.name)}</strong></td>
-                   <td data-label="गोत्र / सम्पर्क"><div>${esc(ev.gotra || "—")}</div>${ev.mobile ? `<div class="rule-note">📞 ${esc(dig(ev.mobile))}</div>` : ""}</td>
-                   <td data-label="कसको लागि"><span class="rel-tag">${esc(ev.rel)}</span></td>
-                   <td data-label="तिथि"><strong>${esc(ev.tithiLabel)}</strong></td>
-                   <td data-label="आगामी मिति">
-                     <div><strong>${bsDateStr}</strong> · <span style="color:#555">${adStr}</span></div>
-                     <div class="rule-note">${dig(ev.ruleNote)}</div>
-                   </td>
-                   <td data-label="कार्य">
-                     <button type="button" class="btn-mini js-jump-patro" data-year="${ev.year}" data-jd="${ev.day.j}">पात्रोमा हेर्नुहोस्</button>
-                     <button type="button" class="btn-mini js-edit-yj" data-idx="${ev.entryIndex}">सम्पादन</button>
-                   </td>
+                   <td data-label="कसको तिथि"><span class="rel-tag">${esc(ev.rel)}</span> · <strong>${esc(ev.tithiLabel)}</strong></td>
+                   <td data-label="तिथि मिति"><strong>${bsDateStr}</strong></td>
                  </tr>`;
                }).join("")}
              </tbody>
@@ -716,7 +710,7 @@ function renderYajmanTab() {
                e["प्रपिता"] ? `प्रपिता: ${e["प्रपिता"]}` : ""
              ].filter(Boolean).join(" | ");
 
-             return `<article class="yj-card">
+             return `<article class="yj-card" data-yidx="${idx}">
                <div class="yj-card-head">
                  <div>
                    <div class="yj-card-name">${esc(e["नाम"] || "—")}</div>
@@ -740,14 +734,6 @@ function renderYajmanTab() {
   }
 
   yajmanRoot.innerHTML = `<div class="yj-wrap">
-    <div class="yj-stats">
-      <div class="yj-stat"><div class="num">${dig(yajmanList.length)}</div><div class="lbl">कुल यजमान</div></div>
-      <div class="yj-stat"><div class="num">${dig(events.length)}</div><div class="lbl">लिंक भएका तिथि</div></div>
-      <div class="yj-stat"><div class="num">${dig(within7)}</div><div class="lbl">आगामी ७ दिन भित्र</div></div>
-      <div class="yj-stat"><div class="num">${dig(within30)}</div><div class="lbl">आगामी ३० दिन भित्र</div></div>
-      <div class="yj-stat"><div class="num">${dig(incomplete.length)}</div><div class="lbl">अपूर्ण तिथि (सुधार्नुपर्ने)</div></div>
-    </div>
-
     <div class="yj-toolbar">
       <div class="yj-toolbar-left">
         <input type="search" id="yjSearch" value="${esc(yajmanState.search)}" placeholder="नाम, गोत्र, मोबाईल वा पितृ खोज्नुहोस्...">
@@ -824,6 +810,65 @@ function renderYajmanTab() {
       renderYajmanTab();
     });
   });
+  yajmanRoot.querySelectorAll(".yj-card, .js-yj-row").forEach(el => {
+    el.addEventListener("click", e => {
+      if (e.target.closest("button")) return;
+      openYajmanDetailModal(+el.dataset.yidx);
+    });
+  });
+}
+
+let activeDetailIdx = -1;
+function openYajmanDetailModal(idx) {
+  const entry = yajmanList[idx];
+  if (!entry || !detailModalEl) return;
+  activeDetailIdx = idx;
+  detailModalTitle.textContent = entry["नाम"] || "यजमानको पूरा विवरण";
+
+  const today = new Date();
+  const tithis = extractEntryTithis(entry);
+  const tithiHtml = tithis.length
+    ? tithis.map(it => {
+        const pt = P.parseTithiText(it.raw);
+        const up = pt.ok ? P.nextUpcomingShraddha(pt, today) : null;
+        const whenStr = up
+          ? `${daysBadgeHtml(up.daysLeft)} · ${dig(up.year)} ${up.day.bs.monthName} ${dig(up.day.bs.gate)} (${P.WEEK[up.day.wd]})`
+          : `<span class="days-pill warn">अपूर्ण (${esc(pt.reason || "?")})</span>`;
+        return `<div class="yj-tithi-item">
+          <div><span class="rel-tag">${esc(it.rel)}</span> <strong>${esc(pt.ok ? pt.label : it.raw)}</strong></div>
+          <div>${whenStr}</div>
+        </div>`;
+      }).join("")
+    : `<div class="rule-note">तिथि प्रविष्ट गरिएको छैन।</div>`;
+
+  const renderGroup = (title, keys) => {
+    const items = keys
+      .map(k => ({ k, v: String(entry[k] || "").trim() }))
+      .filter(x => x.v !== "");
+    if (!items.length) return "";
+    return `<div class="detail-section">
+      <h4>${title}</h4>
+      <div class="detail-grid">
+        ${items.map(x => `<div class="detail-item"><span>${esc(x.k)}</span><strong>${esc(dig(x.v))}</strong></div>`).join("")}
+      </div>
+    </div>`;
+  };
+
+  detailModalBody.innerHTML = `
+    ${renderGroup("मुख्य परिचय", ["नाम", "गोत्र१", "गोत्र२", "मोबाईल नम्बर", "गायत्री गुरु"])}
+    <div class="detail-section">
+      <h4>श्राद्ध / स्मृति तिथिहरू</h4>
+      <div style="display:flex;flex-direction:column;gap:6px">${tithiHtml}</div>
+    </div>
+    ${renderGroup("पितृ पक्ष (तीन पुस्ता)", ["पिता", "माता", "प्रपिता", "प्रमाता", "बृ प्रपिता", "बृ प्रमाता"])}
+    ${renderGroup("मावली पक्ष (मातामह वंश)", ["मातामह", "मातामही", "प्र मातामह", "प्र मातामही", "बृप्रमातामह", "बृप्रमातामही"])}
+    ${renderGroup("अन्य नातागोता र विवरण", ["ज्येष्ठ पिता", "मध्यम पिता", "कनिष्ठ पिता", "भ्रात १", "भ्रात २", "भगिनी", "भगीनी", "मातुल", "पितृश्वसा", "मातृश्वसा", "जायापिता", "अन्य"])}
+  `;
+  detailModalEl.hidden = false;
+}
+
+function closeDetailModal() {
+  if (detailModalEl) detailModalEl.hidden = true;
 }
 
 function addTithiEditorRow(relVal, rawVal) {
@@ -893,11 +938,13 @@ function openYajmanModal(idx) {
       for (const ex of e["अतिरिक्त तिथिहरू"]) addTithiEditorRow(ex.label || "अन्य", ex.tithi || "");
     }
     if (!tithiRowsContainer.children.length) addTithiEditorRow("पिता तिथि", "");
+    if (deleteModalBtn) deleteModalBtn.hidden = false;
   } else {
     modalTitle.textContent = "नयाँ यजमान थप्नुहोस्";
     yajmanForm.reset();
     editIndexEl.value = "-1";
     addTithiEditorRow("पिता तिथि", "");
+    if (deleteModalBtn) deleteModalBtn.hidden = true;
   }
   modalEl.hidden = false;
 }
@@ -1214,6 +1261,27 @@ addTithiRowBtn.addEventListener("click", () => addTithiEditorRow("अन्य",
 closeModalBtn.addEventListener("click", closeYajmanModal);
 cancelModalBtn.addEventListener("click", closeYajmanModal);
 modalEl.addEventListener("click", e => { if (e.target === modalEl) closeYajmanModal(); });
+if (deleteModalBtn) {
+  deleteModalBtn.addEventListener("click", () => {
+    const idx = +editIndexEl.value;
+    if (idx >= 0 && idx < yajmanList.length) {
+      yajmanList.splice(idx, 1);
+      saveYajmans();
+      closeYajmanModal();
+      renderYajmanTab();
+    }
+  });
+}
+if (closeDetailBtn) closeDetailBtn.addEventListener("click", closeDetailModal);
+if (detailCloseBtn) detailCloseBtn.addEventListener("click", closeDetailModal);
+if (detailModalEl) detailModalEl.addEventListener("click", e => { if (e.target === detailModalEl) closeDetailModal(); });
+if (detailEditBtn) {
+  detailEditBtn.addEventListener("click", () => {
+    const idx = activeDetailIdx;
+    closeDetailModal();
+    if (idx >= 0) openYajmanModal(idx);
+  });
+}
 
 yajmanForm.addEventListener("submit", e => {
   e.preventDefault();

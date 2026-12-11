@@ -458,7 +458,16 @@ mark.hl{background:#fff176;color:#000;padding:0 2px;border-radius:2px}
 .section-row h3{margin:0;font-size:.95rem;color:#5c1111}
 .tithi-edit-row{display:grid;grid-template-columns:130px 1fr 1fr 1fr 1.2fr auto;gap:6px;align-items:center;margin-bottom:8px}
 .family-details summary{cursor:pointer;font-weight:700;color:#5c1111;margin-bottom:8px}
-.modal-foot{display:flex;justify-content:flex-end;gap:10px;padding-top:8px;border-top:1px solid #e0d5c3}
+.modal-foot{display:flex;justify-content:space-between;align-items:center;gap:10px;padding-top:10px;border-top:1px solid #e0d5c3;flex-wrap:wrap}
+.modal-foot-right{display:flex;gap:10px;margin-left:auto}
+.yj-card,.js-yj-row{cursor:pointer}
+.yj-card:hover{border-color:#7c1919;box-shadow:0 3px 10px rgba(124,25,25,.12)}
+.detail-section{border:1px solid #dfd4bf;border-radius:8px;padding:10px 12px;background:#faf6ec}
+.detail-section h4{margin:0 0 8px;color:#5c1111;font-size:.94rem;border-bottom:1px solid #e2d6c1;padding-bottom:4px}
+.detail-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:8px 14px;font-size:.86rem}
+.detail-item{display:flex;flex-direction:column;gap:2px}
+.detail-item span{font-size:.76rem;color:#666;font-weight:700}
+.detail-item strong{color:#111;word-break:break-word}
 
 .placeholder-box{
   background:var(--paper);color:#111;border:1.5px solid #cbb99e;border-radius:10px;

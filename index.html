@@ -147,10 +147,28 @@
       </details>
 
       <div class="modal-foot">
-        <button type="button" id="cancelModalBtn" class="btn-ghost">रद्द गर्नुहोस्</button>
-        <button type="submit" class="btn-primary">सुरक्षित गर्नुहोस्</button>
+        <button type="button" id="deleteModalBtn" class="btn-del-red modal-del-left" hidden>मेटाउनुहोस्</button>
+        <div class="modal-foot-right">
+          <button type="button" id="cancelModalBtn" class="btn-ghost">रद्द गर्नुहोस्</button>
+          <button type="submit" class="btn-primary">सुरक्षित गर्नुहोस्</button>
+        </div>
       </div>
     </form>
+  </div>
+</div>
+
+<!-- Read-Only Yajman Detail Modal -->
+<div id="yajmanDetailModal" class="modal-backdrop" hidden>
+  <div class="modal-dialog" role="dialog" aria-modal="true" aria-labelledby="detailModalTitle">
+    <div class="modal-head">
+      <h2 id="detailModalTitle">यजमानको पूरा विवरण</h2>
+      <button type="button" id="closeDetailBtn" class="icon-btn" aria-label="बन्द गर्नुहोस्">✕</button>
+    </div>
+    <div id="detailModalBody" class="modal-body"></div>
+    <div class="modal-foot">
+      <button type="button" id="detailEditBtn" class="btn-edit-amber">सम्पादन गर्नुहोस्</button>
+      <button type="button" id="detailCloseBtn" class="btn-ghost">बन्द गर्नुहोस्</button>
+    </div>
   </div>
 </div>
 
