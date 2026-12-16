@@ -255,4 +255,109 @@ check("buildFamilyView tolerates empty/new entry", () => {
   assert.strictEqual(R.buildFamilyView(null).name, "नाम नभएको");
 });
 
+check("relation schema covers every family field in data records", () => {
+  const keys = R.RELATION_FIELDS.map(f => f.key);
+  assert.strictEqual(keys.length, 24);
+  for (const required of [
+    "पिता", "माता", "प्रपिता", "प्रमाता", "बृ प्रपिता", "बृ प्रमाता",
+    "मातामह", "मातामही", "प्र मातामह", "प्र मातामही", "बृप्रमातामह", "बृप्रमातामही",
+    "ज्येष्ठ पिता", "मध्यम पिता", "कनिष्ठ पिता", "भ्रात १", "भ्रात २",
+    "भगिनी", "भगीनी", "मातुल", "पितृश्वसा", "मातृश्वसा", "जायापिता", "गायत्री गुरु"
+  ]) {
+    assert.ok(keys.includes(required), `missing schema field: ${required}`);
+  }
+  entries.forEach((entry, i) => {
+    for (const key of keys) assert.ok(key in entry, `#${i} missing data key ${key}`);
+  });
+  assert.ok(R.RELATION_GROUPS.length >= 5);
+});
+
+check("tithi relation options include all relations and custom option", () => {
+  for (const label of [
+    "पिता तिथि", "माता तिथि", "पति तिथि", "पत्नी तिथि", "प्रपिता तिथि",
+    "मातामह तिथि", "मामा/मातुल तिथि", "पिताकी बहिनी तिथि", "ससुर तिथि",
+    "सासु तिथि", "गुरु तिथि", "छोरा तिथि", "छोरी तिथि", "अन्य"
+  ]) {
+    assert.ok(R.TITHI_RELATIONS.includes(label), `missing tithi option: ${label}`);
+  }
+  assert.strictEqual(new Set(R.TITHI_RELATIONS).size, R.TITHI_RELATIONS.length);
+});
+
+check("shraddha names keep entry order across all relations", () => {
+  const names = R.buildShraddhaNames({
+    "पिता": "पिता जी",
+    "माता": "आमा जी",
+    "प्रपिता": "बाजे",
+    "बृ प्रपिता": "हजुरबाजे",
+    "मातामह": "मातामह जी",
+    "मातुल": "मामा जी",
+    "जायापिता": "ससुर जी सपत्नी सासु जी",
+    "विशेष नाता": [{ relation: "छोरा", name: "छोरा जी" }]
+  });
+  assert.deepStrictEqual(names.map(n => [n.relation, n.name]), [
+    ["पिता", "पिता जी"],
+    ["माता", "आमा जी"],
+    ["प्रपिता", "बाजे"],
+    ["बृद्ध प्रपिता", "हजुरबाजे"],
+    ["मातामह", "मातामह जी"],
+    ["मामा/मातुल", "मामा जी"],
+    ["ससुर", "ससुर जी"],
+    ["सासु", "सासु जी"],
+    ["छोरा", "छोरा जी"]
+  ]);
+});
+
+check("living relatives stay blank and are omitted until filled", () => {
+  const before = { "नाम": "परीक्षण", "पिता": "", "माता": "आमा जी", "मातुल": "" };
+  const v1 = R.buildFamilyView(before);
+  assert.deepStrictEqual(v1.shraddhaNames.map(n => n.name), ["आमा जी"]);
+  assert.ok(!v1.shraddhaNames.some(n => n.relation === "पिता" || n.relation === "मामा/मातुल"));
+
+  const after = { ...before, "पिता": "पिता जी", "मातुल": "मामा जी" };
+  const v2 = R.buildFamilyView(after);
+  assert.deepStrictEqual(v2.shraddhaNames.map(n => [n.relation, n.name]), [
+    ["पिता", "पिता जी"],
+    ["माता", "आमा जी"],
+    ["मामा/मातुल", "मामा जी"]
+  ]);
+});
+
+check("#50 father alive stays blank, maternal relatives included in order", () => {
+  const names = R.buildShraddhaNames(entries[50]);
+  assert.strictEqual(names[0].relation, "माता");
+  assert.strictEqual(names[0].name, "डोल कुमारी (भगौती पराजुली)");
+  assert.ok(!names.some(n => n.relation === "पिता"));
+  assert.ok(names.some(n => n.relation === "पिताकी बहिनी"));
+  assert.ok(names.some(n => n.relation === "ज्येष्ठ पिता"));
+});
+
+check("maternal uncle names appear even without separate tithi, spouses kept", () => {
+  const names = R.buildShraddhaNames({ "मातुल": "१ जिलाल सपत्नी विष्णुमाया २ भद्र बहादुर" });
+  assert.deepStrictEqual(names.map(n => [n.relation, n.name]), [
+    ["मामा/मातुल", "जिलाल"],
+    ["मामी/मातुलानी", "विष्णुमाया"],
+    ["मामा/मातुल", "भद्र बहादुर"]
+  ]);
+});
+
+check("special relations render in family view and shraddha list", () => {
+  const v = R.buildFamilyView({
+    "नाम": "विशेष परीक्षण",
+    "विशेष नाता": [{ relation: "भान्जा", name: "भान्जा जी" }, { relation: "अन्य", name: "१ राम २ श्याम" }]
+  });
+  const g = group(v, "specialRelations");
+  assert.ok(g);
+  assert.deepStrictEqual(g.rows.map(r => [r.relation, r.name]), [
+    ["भान्जा", "भान्जा जी"],
+    ["अन्य", "राम"],
+    ["अन्य", "श्याम"]
+  ]);
+  assert.deepStrictEqual(v.shraddhaNames.map(n => [n.relation, n.name]), [
+    ["भान्जा", "भान्जा जी"],
+    ["अन्य", "राम"],
+    ["अन्य", "श्याम"]
+  ]);
+  assert.deepStrictEqual(R.buildFamilyView({ "नाम": "खाली" }).shraddhaNames, []);
+});
+
 console.log(`relations tests passed: ${passed}`);
