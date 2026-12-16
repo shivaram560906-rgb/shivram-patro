@@ -5,7 +5,7 @@
   "main": "engine.js",
   "scripts": {
     "start": "node server.js",
-    "test": "node test_patro_2082_2083.js"
+    "test": "node test_patro_2082_2083.js && node test_relations.js"
   },
   "keywords": [],
   "author": "",

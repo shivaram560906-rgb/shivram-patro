@@ -7,6 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+Devanagari:wght@400;600;700;800&family=Noto+Sans+Devanagari:wght@400;600;700;800&display=swap" rel="stylesheet">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='30' fill='%237c1919'/%3E%3Ctext x='32' y='44' font-size='36' text-anchor='middle' fill='%23ffe0b2'%3E%E0%A5%90%3C/text%3E%3C/svg%3E">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -112,14 +113,19 @@
   <div class="modal-dialog" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
     <div class="modal-head">
       <h2 id="modalTitle">नयाँ यजमान थप्नुहोस्</h2>
-      <button type="button" id="closeModalBtn" class="icon-btn" aria-label="बन्द गर्नुहोस्">✕</button>
+      <div class="modal-head-actions">
+        <button type="button" id="deleteModalBtn" class="btn-head-delete" hidden aria-label="यो यजमान मेटाउनुहोस्" title="यो यजमान मेटाउनुहोस्">🗑 मेटाउनुहोस्</button>
+        <button type="button" id="closeModalBtn" class="icon-btn" aria-label="बन्द गर्नुहोस्">✕</button>
+      </div>
     </div>
-    <form id="yajmanForm" class="modal-body">
+    <form id="yajmanForm" class="modal-form">
+      <div class="modal-body">
       <input type="hidden" id="editIndex" value="-1">
       <div class="form-grid">
         <label>यजमानको नाम *<input type="text" id="fName" required placeholder="उदा: रामप्रसाद शर्मा"></label>
         <label>गोत्र १<input type="text" id="fGotra1" placeholder="उदा: आत्रेय गोत्र"></label>
         <label>मोबाईल नम्बर<input type="text" id="fMobile" placeholder="९८XXXXXXXX"></label>
+        <label>ठेगाना<input type="text" id="fAddress" placeholder="उदा: आनन्दवाग, कपिलवस्तु"></label>
         <label>गोत्र २ (मावली)<input type="text" id="fGotra2" placeholder="उदा: काश्यप गोत्र"></label>
       </div>
 
@@ -145,9 +151,9 @@
           <label class="full-span">अन्य विवरण<input type="text" id="fAnya"></label>
         </div>
       </details>
+      </div>
 
       <div class="modal-foot">
-        <button type="button" id="deleteModalBtn" class="btn-del-red modal-del-left" hidden>मेटाउनुहोस्</button>
         <div class="modal-foot-right">
           <button type="button" id="cancelModalBtn" class="btn-ghost">रद्द गर्नुहोस्</button>
           <button type="submit" class="btn-primary">सुरक्षित गर्नुहोस्</button>
@@ -157,18 +163,19 @@
   </div>
 </div>
 
-<!-- Read-Only Yajman Detail Modal -->
-<div id="yajmanDetailModal" class="modal-backdrop" hidden>
-  <div class="modal-dialog" role="dialog" aria-modal="true" aria-labelledby="detailModalTitle">
-    <div class="modal-head">
-      <h2 id="detailModalTitle">यजमानको पूरा विवरण</h2>
-      <button type="button" id="closeDetailBtn" class="icon-btn" aria-label="बन्द गर्नुहोस्">✕</button>
+<!-- Read-Only Yajman Detail Page (two-column family view) -->
+<div id="yajmanDetailModal" class="modal-backdrop detail-backdrop" hidden>
+  <div class="detail-sheet" role="dialog" aria-modal="true" aria-labelledby="detailModalTitle">
+    <div class="detail-topbar">
+      <button type="button" id="closeDetailBtn" class="btn-ghost detail-back-btn">← फिर्ता</button>
+      <h2 id="detailModalTitle" class="sr-only">यजमानको पूरा विवरण</h2>
+
+      <div class="detail-topbar-actions">
+        <button type="button" id="detailEditBtn" class="btn-edit-amber">✎ सम्पादन गर्नुहोस्</button>
+        <button type="button" id="detailCloseBtn" class="btn-ghost detail-top-close">बन्द गर्नुहोस्</button>
+      </div>
     </div>
-    <div id="detailModalBody" class="modal-body"></div>
-    <div class="modal-foot">
-      <button type="button" id="detailEditBtn" class="btn-edit-amber">सम्पादन गर्नुहोस्</button>
-      <button type="button" id="detailCloseBtn" class="btn-ghost">बन्द गर्नुहोस्</button>
-    </div>
+    <div id="detailModalBody" class="detail-body"></div>
   </div>
 </div>
 
@@ -178,6 +185,7 @@
 <script src="engine.js"></script>
 <script src="yajman_data.js"></script>
 <script src="gotra_data.js"></script>
+<script src="relations.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

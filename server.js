@@ -22,7 +22,8 @@ const ALLOWED_FILES = new Set([
   "app.js",
   "engine.js",
   "yajman_data.js",
-  "gotra_data.js"
+  "gotra_data.js",
+  "relations.js"
 ]);
 
 const server = http.createServer((req, res) => {
