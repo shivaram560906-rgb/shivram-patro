@@ -360,4 +360,96 @@ check("special relations render in family view and shraddha list", () => {
   assert.deepStrictEqual(R.buildFamilyView({ "नाम": "खाली" }).shraddhaNames, []);
 });
 
+check("relation dropdown options are complete in canonical order with spouses", () => {
+  const opts = R.RELATION_OPTIONS;
+  assert.strictEqual(new Set(opts).size, opts.length);
+  for (const rel of [
+    "पिता", "माता", "प्रपिता", "प्रमाता", "बृद्ध प्रपिता", "बृद्ध प्रमाता",
+    "मातामह", "मातामही", "प्रमातामह", "प्रमातामही", "बृद्ध मातामह", "बृद्ध मातामही",
+    "ज्येष्ठ पिता", "ज्येष्ठ पिताकी पत्नी", "मध्यम पिता", "मध्यम पिताकी पत्नी",
+    "कनिष्ठ पिता", "कनिष्ठ पिताकी पत्नी", "मामा/मातुल", "मामी/मातुलानी",
+    "पिताकी बहिनी", "आमाकी बहिनी", "ससुर", "सासु", "गुरु", "गुरुपत्नी",
+    "पति", "पत्नी", "अन्य"
+  ]) {
+    assert.ok(opts.includes(rel), `missing relation option: ${rel}`);
+  }
+  assert.ok(opts.indexOf("ज्येष्ठ पिता") + 1 === opts.indexOf("ज्येष्ठ पिताकी पत्नी"));
+  assert.ok(opts.indexOf("मध्यम पिता") + 1 === opts.indexOf("मध्यम पिताकी पत्नी"));
+  assert.ok(opts.indexOf("मामा/मातुल") + 1 === opts.indexOf("मामी/मातुलानी"));
+});
+
+check("ordered relation list preserves entry order and hides blank living rows", () => {
+  const entry = {
+    "नाम": "क्रम परीक्षण",
+    "गोत्र१": "कौडिन्य",
+    "गोत्र२": "कास्यप",
+    "नाता सूची": [
+      { relation: "ज्येष्ठ पिता", name: "ज्येष्ठ पिता जी", gotra: "" },
+      { relation: "ज्येष्ठ पिताकी पत्नी", name: "ज्येष्ठ माता जी", gotra: "" },
+      { relation: "मध्यम पिता", name: "", gotra: "" },
+      { relation: "मामा/मातुल", name: "मामा जी", gotra: "कास्यप गोत्र" },
+      { relation: "मामी/मातुलानी", name: "मामी जी", gotra: "" }
+    ]
+  };
+  const rows = R.getRelationRows(entry);
+  assert.strictEqual(rows.length, 5);
+  const v = R.buildFamilyView(entry);
+  assert.deepStrictEqual(v.extraRows.map(r => [r.relation, r.name, r.gotra]), [
+    ["ज्येष्ठ पिता", "ज्येष्ठ पिता जी", ""],
+    ["ज्येष्ठ पिताकी पत्नी", "ज्येष्ठ माता जी", ""],
+    ["मामा/मातुल", "मामा जी", "कास्यप गोत्र"],
+    ["मामी/मातुलानी", "मामी जी", ""]
+  ]);
+  assert.deepStrictEqual(R.buildShraddhaNames(entry).map(n => [n.relation, n.name]), [
+    ["ज्येष्ठ पिता", "ज्येष्ठ पिता जी"],
+    ["ज्येष्ठ पिताकी पत्नी", "ज्येष्ठ माता जी"],
+    ["मामा/मातुल", "मामा जी"],
+    ["मामी/मातुलानी", "मामी जी"]
+  ]);
+});
+
+check("pitri and matri blocks always exist with gotra1/gotra2 per row", () => {
+  const v = R.buildFamilyView({
+    "नाम": "खाली पक्ष",
+    "गोत्र१": "कौडिन्य",
+    "गोत्र२": "कास्यप",
+    "नाता सूची": [
+      { relation: "पिता", name: "", gotra: "" },
+      { relation: "माता", name: "आमा जी", gotra: "" },
+      { relation: "प्रपिता", name: "बाजे", gotra: "" }
+    ]
+  });
+  assert.deepStrictEqual(v.pitriRows.map(r => r.label), [
+    "पिता", "माता", "प्रपिता", "प्रमाता", "बृद्ध प्रपिता", "बृद्ध प्रमाता"
+  ]);
+  assert.deepStrictEqual(v.matriRows.map(r => r.label), [
+    "मातामह", "मातामही", "प्रमातामह", "प्रमातामही", "बृद्ध मातामह", "बृद्ध मातामही"
+  ]);
+  assert.deepStrictEqual(v.pitriRows.map(r => r.name), ["", "आमा जी", "बाजे", "", "", ""]);
+  assert.ok(v.pitriRows.every(r => r.gotra === "कौडिन्य गोत्र"));
+  assert.ok(v.matriRows.every(r => r.name === "" && r.gotra === "कास्यप गोत्र"));
+  assert.ok(!v.extraRows.some(r => ["पिता", "माता", "प्रपिता"].includes(r.relation)));
+});
+
+check("legacy fixed fields migrate in order including spouse rows and special relations", () => {
+  const legacy = {
+    "नाम": "पुरानो डेटा",
+    "गोत्र१": "कौडिन्य",
+    "गोत्र२": "कास्यप",
+    "ज्येष्ठ पिता": "कुल प्रसाद सपत्नी १ इन्द्रमाया २ गोमा",
+    "मातुल": "जिलाल सपत्नी विष्णुमाया",
+    "विशेष नाता": [{ relation: "भान्जा", name: "भान्जा जी" }]
+  };
+  assert.deepStrictEqual(R.getRelationRows(legacy).map(r => [r.relation, r.name]), [
+    ["ज्येष्ठ पिता", "कुल प्रसाद"],
+    ["ज्येष्ठ पिताकी पत्नी", "इन्द्रमाया"],
+    ["ज्येष्ठ पिताकी पत्नी", "गोमा"],
+    ["मामा/मातुल", "जिलाल"],
+    ["मामी/मातुलानी", "विष्णुमाया"],
+    ["भान्जा", "भान्जा जी"]
+  ]);
+  const explicitEmpty = R.getRelationRows({ "पिता": "पुरानो नाम", "नाता सूची": [] });
+  assert.deepStrictEqual(explicitEmpty, []);
+});
+
 console.log(`relations tests passed: ${passed}`);
