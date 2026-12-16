@@ -452,4 +452,34 @@ check("legacy fixed fields migrate in order including spouse rows and special re
   assert.deepStrictEqual(explicitEmpty, []);
 });
 
+check("duplicate relations keep order when another middle father is inserted below", () => {
+  const entry = {
+    "नाम": "दोहोरो नाता",
+    "नाता सूची": [
+      { relation: "ज्येष्ठ पिता", name: "ज्येष्ठ पिता जी", gotra: "" },
+      { relation: "मध्यम पिता", name: "मध्यम पिता जी (पहिलो)", gotra: "" },
+      { relation: "मध्यम पिता", name: "", gotra: "" },
+      { relation: "कनिष्ठ पिता", name: "कनिष्ठ पिता जी", gotra: "" }
+    ]
+  };
+  assert.strictEqual(R.getRelationRows(entry).length, 4);
+  const v = R.buildFamilyView(entry);
+  assert.deepStrictEqual(v.extraRows.map(r => [r.relation, r.name]), [
+    ["ज्येष्ठ पिता", "ज्येष्ठ पिता जी"],
+    ["मध्यम पिता", "मध्यम पिता जी (पहिलो)"],
+    ["कनिष्ठ पिता", "कनिष्ठ पिता जी"]
+  ]);
+  entry["नाता सूची"][2].name = "मध्यम पिता जी (दोस्रो)";
+  const v2 = R.buildFamilyView(entry);
+  assert.deepStrictEqual(v2.extraRows.map(r => [r.relation, r.name]), [
+    ["ज्येष्ठ पिता", "ज्येष्ठ पिता जी"],
+    ["मध्यम पिता", "मध्यम पिता जी (पहिलो)"],
+    ["मध्यम पिता", "मध्यम पिता जी (दोस्रो)"],
+    ["कनिष्ठ पिता", "कनिष्ठ पिता जी"]
+  ]);
+  assert.deepStrictEqual(R.buildShraddhaNames(entry).map(n => n.name), [
+    "ज्येष्ठ पिता जी", "मध्यम पिता जी (पहिलो)", "मध्यम पिता जी (दोस्रो)", "कनिष्ठ पिता जी"
+  ]);
+});
+
 console.log(`relations tests passed: ${passed}`);
