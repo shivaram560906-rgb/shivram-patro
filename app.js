@@ -58,11 +58,9 @@ const editIndexEl = document.getElementById("editIndex");
 const fName = document.getElementById("fName");
 const fGotra1 = document.getElementById("fGotra1");
 const fMobile = document.getElementById("fMobile");
-const fGotra2 = document.getElementById("fGotra2");
 const fAddress = document.getElementById("fAddress");
 const fAnya = document.getElementById("fAnya");
-const relationRowsContainer = document.getElementById("relationRowsContainer");
-const addRelationRowBtn = document.getElementById("addRelationRowBtn");
+const familyGroupsContainer = document.getElementById("familyGroupsContainer");
 const gotraOptionsDatalist = document.getElementById("gotraOptions");
 const tithiRowsContainer = document.getElementById("tithiRowsContainer");
 const addTithiRowBtn = document.getElementById("addTithiRowBtn");
@@ -106,15 +104,18 @@ for (let y = 2000; y <= 2200; y++) {
   yEl.appendChild(o);
 }
 
-const yearCache = new Map();
+const yearMonthsCache = new Map();
+const yearPakshasCache = new Map();
+function getYearMonths(Y) {
+  if (!yearMonthsCache.has(Y)) yearMonthsCache.set(Y, P.bsYear(Y));
+  return yearMonthsCache.get(Y);
+}
+function getYearPakshas(Y) {
+  if (!yearPakshasCache.has(Y)) yearPakshasCache.set(Y, P.bsLunarPakshas(Y));
+  return yearPakshasCache.get(Y);
+}
 function getYearData(Y) {
-  if (!yearCache.has(Y)) {
-    yearCache.set(Y, {
-      months: P.bsYear(Y),
-      pakshas: P.bsLunarPakshas(Y)
-    });
-  }
-  return yearCache.get(Y);
+  return { months: getYearMonths(Y), pakshas: getYearPakshas(Y) };
 }
 
 let highlightJD = null;
@@ -124,13 +125,14 @@ function findTodayTarget() {
   const todayJD = P.jd(today.getFullYear(), today.getMonth() + 1, today.getDate(), 0);
   for (let guessY = today.getFullYear() + 56; guessY <= today.getFullYear() + 58; guessY++) {
     if (guessY < 2000 || guessY > 2200) continue;
-    const { months, pakshas } = getYearData(guessY);
+    const months = getYearMonths(guessY);
     for (let k = 0; k < 12; k++) {
       const start = months[k].start;
       const startJD = P.jd(start.y, start.m, start.d, 0);
-      const ns = k < 11 ? months[k + 1].start : getYearData(guessY + 1).months[0].start;
+      const ns = k < 11 ? months[k + 1].start : getYearMonths(guessY + 1)[0].start;
       const nextJD = P.jd(ns.y, ns.m, ns.d, 0);
       if (todayJD >= startJD && todayJD < nextJD) {
+        const pakshas = getYearPakshas(guessY);
         let pIdx = 0;
         let todayRow = null;
         for (let i = 0; i < pakshas.length; i++) {
@@ -509,6 +511,13 @@ function jumpToPatroDate(targetYear, targetJD) {
 const STORAGE_KEY = "patro_yajman_v1";
 let yajmanList = [];
 let yajmanState = { subtab: "notifications", search: "", gotra: "all", range: "all" };
+let yajmanDataVersion = 0;
+let notifCache = { key: "", version: -1, data: null };
+
+function invalidateYajmanCaches() {
+  yajmanDataVersion++;
+  notifCache = { key: "", version: -1, data: null };
+}
 
 function loadYajmans() {
   try {
@@ -531,6 +540,7 @@ function saveYajmans() {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(yajmanList));
     }
   } catch (_) {}
+  invalidateYajmanCaches();
 }
 
 function extractEntryTithis(entry) {
@@ -568,6 +578,11 @@ function extractEntryTithis(entry) {
 }
 
 function computeNotifications(refDate) {
+  const d = refDate instanceof Date ? refDate : new Date();
+  const cacheKey = `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
+  if (notifCache.data && notifCache.key === cacheKey && notifCache.version === yajmanDataVersion) {
+    return notifCache.data;
+  }
   const events = [];
   const incomplete = [];
   yajmanList.forEach((entry, idx) => {
@@ -607,7 +622,9 @@ function computeNotifications(refDate) {
     }
   });
   events.sort((a, b) => a.daysLeft - b.daysLeft || a.name.localeCompare(b.name));
-  return { events, incomplete };
+  const result = { events, incomplete };
+  notifCache = { key: cacheKey, version: yajmanDataVersion, data: result };
+  return result;
 }
 
 function daysBadgeHtml(days) {
@@ -618,7 +635,10 @@ function daysBadgeHtml(days) {
   return `<span class="days-pill later">${dig(days)} दिन बाँकी</span>`;
 }
 
-function updateHubBadges() {
+function updateHubBadges(light) {
+  hubSubYajman.textContent = `${dig(yajmanList.length)} यजमान`;
+  hubSubGotra.textContent = `${dig(gotraList.length)} गोत्र सूची`;
+  if (light) return;
   const { events } = computeNotifications(new Date());
   const soonCount = events.filter(e => e.daysLeft <= 15).length;
   if (soonCount > 0) {
@@ -628,7 +648,14 @@ function updateHubBadges() {
     yajmanAlertBadge.hidden = true;
   }
   hubSubYajman.textContent = `${dig(yajmanList.length)} यजमान · ${dig(events.filter(e => e.daysLeft <= 30).length)} मासिक`;
-  hubSubGotra.textContent = `${dig(gotraList.length)} गोत्र सूची`;
+}
+
+function scheduleAfterPaint(fn) {
+  if (typeof window.requestIdleCallback === "function") {
+    window.requestIdleCallback(() => fn(), { timeout: 1200 });
+  } else {
+    setTimeout(fn, 60);
+  }
 }
 
 function renderYajmanTab() {
@@ -904,6 +931,37 @@ function detailLineageCellHtml(row) {
   </div>`;
 }
 
+function detailFamilyGroupsHtml(view) {
+  const groups = Array.isArray(view && view.familyGroups) ? view.familyGroups : [];
+  if (!groups.length) return "";
+  const titleById = {};
+  if (FAM && Array.isArray(FAM.FAMILY_GROUP_DEFS)) {
+    FAM.FAMILY_GROUP_DEFS.forEach(d => { titleById[d.id] = d.title; });
+  }
+  return `<div class="detail-fam-groups">${groups.map(g => {
+    const title = g.title || titleById[g.id] || "";
+    const gotra = g.gotra || "";
+    const rowsHtml = (g.rows || []).map(row => {
+      const cells = [row.left, row.right].filter(Boolean);
+      return `<div class="detail-fam-row cols-${cells.length}">${cells.map(side => {
+        const names = (Array.isArray(side.names) && side.names.length ? side.names : [side.name])
+          .filter(Boolean);
+        return `<div class="detail-fam-cell">
+          <span class="detail-fam-rel">${esc(side.relation || "")}</span>
+          <strong class="detail-fam-name">${esc(names.join(", "))}</strong>
+        </div>`;
+      }).join("")}</div>`;
+    }).join("");
+    return `<section class="detail-fam-group" data-group-id="${esc(g.id || "")}">
+      <header class="detail-fam-head">
+        <h3 class="detail-fam-group-title">${esc(title)}</h3>
+        ${gotra ? `<span class="detail-fam-group-gotra">${esc(gotra)}</span>` : ""}
+      </header>
+      <div class="detail-fam-rows">${rowsHtml}</div>
+    </section>`;
+  }).join("")}</div>`;
+}
+
 function detailLineageRowsHtml(rows) {
   const list = Array.isArray(rows) ? rows : [];
   const pairs = [];
@@ -1119,6 +1177,7 @@ function openYajmanDetailModal(idx, opts) {
     pitriRows: [],
     matriRows: [],
     extraRows: [],
+    familyGroups: [],
     notes: entry["अन्य"] || ""
   };
   if (detailModalTitle) {
@@ -1146,34 +1205,29 @@ function openYajmanDetailModal(idx, opts) {
   });
   const panchangTopHtml = detailPanchangTopHtml(tithiInfos, opts);
 
+  const heroContactHtml = [
+    view.address
+      ? `<span class="detail-contact-item"><span class="detail-contact-label">ठेगाना</span><strong>${esc(dig(view.address))}</strong></span>`
+      : "",
+    view.phone
+      ? `<span class="detail-contact-item"><span class="detail-contact-label">सम्पर्क</span><strong>${esc(dig(view.phone))}</strong></span>`
+      : ""
+  ].filter(Boolean).join("");
+
   detailModalBody.innerHTML = `
     ${panchangTopHtml}
 
     <header class="detail-hero">
       <div class="detail-hero-line detail-hero-id">
         <h2 class="detail-name">${esc(view.name)}</h2>
-        <span class="detail-gotra">${esc(view.gotra || "-")}</span>
+        ${view.gotra ? `<span class="detail-gotra">${esc(view.gotra)}</span>` : ""}
       </div>
-      <div class="detail-hero-line detail-hero-contact">
-        <span class="detail-contact-item"><span class="detail-contact-label">फोन</span><strong>${view.phone ? esc(dig(view.phone)) : "-"}</strong></span>
-        <span class="detail-contact-item"><span class="detail-contact-label">ठेगाना</span><strong>${view.address ? esc(dig(view.address)) : "-"}</strong></span>
-      </div>
+      ${heroContactHtml ? `<div class="detail-hero-line detail-hero-contact">${heroContactHtml}</div>` : ""}
     </header>
 
     <div class="detail-body-inner">
       ${detailTithiSectionHtml(tithiInfos)}
-
-      <section class="lineage-section lineage-pitri" id="detailPitriSection">
-        <h3 class="lineage-title">पितृ</h3>
-        ${detailLineageRowsHtml(view.pitriRows)}
-      </section>
-
-      <section class="lineage-section lineage-matri" id="detailMatriSection">
-        <h3 class="lineage-title">मातृ</h3>
-        ${detailLineageRowsHtml(view.matriRows)}
-      </section>
-
-      ${detailExtraRowsHtml(view.extraRows, view)}
+      ${detailFamilyGroupsHtml(view)}
       ${view.notes ? `<div class="detail-note">${esc(dig(view.notes))}</div>` : ""}
     </div>
   `;
@@ -1215,16 +1269,22 @@ function relationOptionList() {
   return ["पिता", "माता", "प्रपिता", "प्रमाता", "बृद्ध प्रपिता", "बृद्ध प्रमाता", "मातामह", "मातामही", "अन्य"];
 }
 
-function relationSelectOptionsHtml(selectedVal) {
-  const opts = relationOptionList();
-  const val = String(selectedVal || "");
-  const known = opts.includes(val);
-  const effective = val ? (known ? val : "अन्य") : "";
-  const out = [`<option value="">नाता छान्नुहोस्</option>`];
-  for (const o of opts) {
-    out.push(`<option value="${esc(o)}"${o === effective ? " selected" : ""}>${esc(o)}</option>`);
-  }
-  return out.join("");
+function familyPrimaryOptions() {
+  if (FAM && Array.isArray(FAM.FAMILY_RELATION_OPTIONS) && FAM.FAMILY_RELATION_OPTIONS.length) return FAM.FAMILY_RELATION_OPTIONS;
+  return relationOptionList();
+}
+
+function familySpouseOptions() {
+  if (FAM && Array.isArray(FAM.SPOUSE_RELATION_OPTIONS) && FAM.SPOUSE_RELATION_OPTIONS.length) return FAM.SPOUSE_RELATION_OPTIONS;
+  return ["सपत्नी", "पति", "पत्नी"];
+}
+
+function relationOptionsHtml(selectedVal, options) {
+  const list = (options || []).slice();
+  const val = String(selectedVal || "").trim();
+  if (val && !list.includes(val)) list.unshift(val);
+  const effective = val || list[0] || "";
+  return list.map(o => `<option value="${esc(o)}"${o === effective ? " selected" : ""}>${esc(o)}</option>`).join("");
 }
 
 function refreshGotraDatalist() {
@@ -1232,7 +1292,13 @@ function refreshGotraDatalist() {
   const set = new Set();
   const add = v => { const s = String(v || "").trim(); if (s) set.add(s); };
   if (Array.isArray(yajmanList)) {
-    yajmanList.forEach(e => { add(e["गोत्र१"]); add(e["गोत्र२"]); });
+    yajmanList.forEach(e => {
+      add(e["गोत्र१"]);
+      add(e["गोत्र२"]);
+      if (Array.isArray(e["पारिवारिक समूह"])) {
+        e["पारिवारिक समूह"].forEach(g => { if (g) add(g.gotra); });
+      }
+    });
     if (FAM && FAM.getRelationRows) {
       yajmanList.forEach(e => FAM.getRelationRows(e).forEach(r => add(r.gotra)));
     }
@@ -1251,93 +1317,151 @@ function refreshGotraDatalist() {
     .join("");
 }
 
-function addRelationRow(data, afterRow) {
-  if (!relationRowsContainer) return null;
-  data = data || {};
-  const rawRel = String(data.relation || "").trim();
-  const opts = relationOptionList();
-  const known = opts.includes(rawRel);
-  const selected = rawRel ? (known ? rawRel : "अन्य") : "";
-  const customVal = rawRel && !known ? rawRel : "";
-  const nameVal = String(data.name || "");
-  const gotraVal = String(data.gotra || "");
-  const row = document.createElement("div");
-  row.className = "relation-edit-row";
-  row.innerHTML = `
-    <div class="re-fields">
-      <div class="re-rel-wrap">
-        <select class="re-rel" aria-label="नाता">${relationSelectOptionsHtml(selected)}</select>
-        <input type="text" class="re-rel-custom" value="${esc(customVal)}" placeholder="नाता लेख्नुहोस्" aria-label="अन्य नाता" autocomplete="off"${selected === "अन्य" ? "" : " hidden"}>
-      </div>
-      <input type="text" class="re-name" value="${esc(nameVal)}" placeholder="नाम" aria-label="नाम" autocomplete="off">
-      <input type="text" class="re-gotra" value="${esc(gotraVal)}" list="gotraOptions" placeholder="गोत्र" aria-label="गोत्र" autocomplete="off">
-    </div>
-    <div class="re-actions">
-      <button type="button" class="btn-mini re-up" title="माथि सार्नुहोस्" aria-label="माथि सार्नुहोस्">↑</button>
-      <button type="button" class="btn-mini re-down" title="तल सार्नुहोस्" aria-label="तल सार्नुहोस्">↓</button>
-      <button type="button" class="btn-mini btn-danger re-rm" title="यो बक्स हटाउनुहोस्" aria-label="यो बक्स हटाउनुहोस्">✕</button>
-    </div>
-    <button type="button" class="re-insert" title="यसैको तल नयाँ बक्स थप्नुहोस्" aria-label="यसैको तल नयाँ बक्स थप्नुहोस्">+</button>
-  `;
-  const relSel = row.querySelector(".re-rel");
-  const customIn = row.querySelector(".re-rel-custom");
-  relSel.addEventListener("change", () => {
-    const isOther = relSel.value === "अन्य";
-    customIn.hidden = !isOther;
-    if (isOther) customIn.focus();
-  });
-  row.querySelector(".re-rm").addEventListener("click", () => row.remove());
-  row.querySelector(".re-insert").addEventListener("click", () => {
-    let rel = relSel.value;
-    if (rel === "अन्य") rel = customIn.value.trim() || "अन्य";
-    const nr = addRelationRow(rel ? { relation: rel, name: "", gotra: "" } : null, row);
-    if (nr) {
-      const target = rel ? nr.querySelector(".re-name") : nr.querySelector(".re-rel");
-      if (target) target.focus();
-    }
-  });
-  row.querySelector(".re-up").addEventListener("click", () => {
-    const prev = row.previousElementSibling;
-    if (prev) relationRowsContainer.insertBefore(row, prev);
-  });
-  row.querySelector(".re-down").addEventListener("click", () => {
-    const next = row.nextElementSibling;
-    if (next) relationRowsContainer.insertBefore(next, row);
-  });
-  if (afterRow && afterRow.parentNode === relationRowsContainer) {
-    relationRowsContainer.insertBefore(row, afterRow.nextElementSibling);
-  } else {
-    relationRowsContainer.appendChild(row);
+let lastTopGotra = "";
+
+function pitriGotraInputEl() {
+  if (!familyGroupsContainer) return null;
+  return familyGroupsContainer.querySelector('.fg-edit-group[data-group-id="pitri"] .fg-gotra-input');
+}
+
+function syncPitriGotraFromTop() {
+  const p = pitriGotraInputEl();
+  if (!p) return;
+  const curTop = (fGotra1.value || "").trim();
+  const pv = (p.value || "").trim();
+  const formattedOld = (FAM && FAM.formatGotra) ? FAM.formatGotra(lastTopGotra) : lastTopGotra;
+  if (pv === "" || pv === lastTopGotra || pv === formattedOld) {
+    p.value = curTop;
   }
-  return row;
+  lastTopGotra = curTop;
 }
 
-function fillRelationRows(entry) {
-  if (!relationRowsContainer) return;
-  relationRowsContainer.innerHTML = "";
-  if (!entry) return;
-  const rows = (FAM && FAM.getRelationRows) ? FAM.getRelationRows(entry) : [];
-  for (const r of rows) addRelationRow(r);
+function createFamilyRowEl(groupId, rowData) {
+  const def = FAM && Array.isArray(FAM.FAMILY_GROUP_DEFS)
+    ? FAM.FAMILY_GROUP_DEFS.find(d => d.id === groupId)
+    : null;
+  const slot = Number.isInteger(rowData.slot) ? rowData.slot : 0;
+  const baseDef = def && def.rows[slot] ? def.rows[slot] : null;
+  const hasRight = !!(rowData.right);
+  const canPlus = !!(baseDef && baseDef.plus);
+  const canRemove = !!rowData.added;
+  const actionsHtml = `${canPlus ? `<button type="button" class="fg-plus" title="थप्नुहोस्" aria-label="थप्नुहोस्">+</button>` : ""}${canRemove ? `<button type="button" class="fg-remove" title="हटाउनुहोस्" aria-label="हटाउनुहोस्">✕</button>` : ""}`;
+  const rowEl = document.createElement("div");
+  rowEl.className = `fg-edit-row ${hasRight ? "has-right" : "no-right"}${actionsHtml ? " has-actions" : ""}`;
+  rowEl.dataset.slot = String(slot);
+  if (canRemove) rowEl.dataset.added = "1";
+  rowEl.innerHTML = `
+    <div class="fg-cell">
+      <select class="fg-rel" aria-label="नाता">${relationOptionsHtml(rowData.left && rowData.left.relation, familyPrimaryOptions())}</select>
+      <input type="text" class="fg-name fg-left-name" value="${esc((rowData.left && rowData.left.name) || "")}" autocomplete="off">
+    </div>
+    ${hasRight ? `<div class="fg-cell fg-cell-right">
+      <select class="fg-rel fg-spouse-rel" aria-label="सपत्नी">${relationOptionsHtml(rowData.right && rowData.right.relation, familySpouseOptions())}</select>
+      <input type="text" class="fg-name fg-right-name" value="${esc((rowData.right && rowData.right.name) || "")}" autocomplete="off">
+    </div>` : ""}
+    ${actionsHtml ? `<div class="fg-row-actions">${actionsHtml}</div>` : ""}
+  `;
+  const plusBtn = rowEl.querySelector(".fg-plus");
+  if (plusBtn) {
+    plusBtn.addEventListener("click", () => {
+      const leftRel = rowEl.querySelector(".fg-rel") ? rowEl.querySelector(".fg-rel").value : "";
+      const rightRel = rowEl.querySelector(".fg-spouse-rel") ? rowEl.querySelector(".fg-spouse-rel").value : "";
+      const newRow = {
+        slot,
+        added: true,
+        left: { relation: leftRel, name: "" },
+        right: hasRight ? { relation: rightRel, name: "" } : null
+      };
+      const newEl = createFamilyRowEl(groupId, newRow);
+      rowEl.parentNode.insertBefore(newEl, rowEl.nextSibling);
+      const nameInput = newEl.querySelector(".fg-left-name");
+      if (nameInput) nameInput.focus();
+    });
+  }
+  const rmBtn = rowEl.querySelector(".fg-remove");
+  if (rmBtn) rmBtn.addEventListener("click", () => rowEl.remove());
+  return rowEl;
 }
 
-function collectRelationRows() {
-  const rows = [];
-  if (!relationRowsContainer) return rows;
-  relationRowsContainer.querySelectorAll(".relation-edit-row").forEach(row => {
-    const relSel = row.querySelector(".re-rel");
-    const customIn = row.querySelector(".re-rel-custom");
-    const nameIn = row.querySelector(".re-name");
-    const gotraIn = row.querySelector(".re-gotra");
-    let relation = relSel ? relSel.value : "";
-    if (relation === "अन्य" && customIn) relation = customIn.value.trim() || "अन्य";
-    relation = relation.trim();
-    const name = nameIn ? nameIn.value.trim() : "";
-    const gotra = gotraIn ? gotraIn.value.trim() : "";
-    if (!relation) return;
-    if (relation === "अन्य" && !name && !gotra) return;
-    rows.push({ relation, name, gotra });
+function renderFamilyGroupsEditor(groups) {
+  if (!familyGroupsContainer) return;
+  familyGroupsContainer.innerHTML = "";
+  for (const g of (groups || [])) {
+    const groupEl = document.createElement("section");
+    groupEl.className = "fg-edit-group";
+    groupEl.dataset.groupId = g.id;
+    const title = g.title ? ` aria-label="${esc(g.title)}"` : "";
+    groupEl.innerHTML = `
+      <div class="fg-edit-head">
+        <span class="fg-edit-title">${esc(g.title || "पारिवारिक समूह")}</span>
+        <label class="fg-gotra-field">
+          <span class="fg-gotra-label">गोत्र</span>
+          <input type="text" class="fg-gotra-input" list="gotraOptions" value="${esc(g.gotra || "")}" autocomplete="off">
+        </label>
+      </div>
+      <div class="fg-edit-rows"></div>
+    `;
+    groupEl.setAttribute("aria-label", g.title || "पारिवारिक समूह");
+    const rowsWrap = groupEl.querySelector(".fg-edit-rows");
+    for (const r of (g.rows || [])) {
+      rowsElAppend(rowsWrap, createFamilyRowEl(g.id, r));
+    }
+    familyGroupsContainer.appendChild(groupEl);
+  }
+}
+
+function rowsElAppend(container, el) {
+  if (container && el) container.appendChild(el);
+}
+
+function fillFamilyGroups(entry) {
+  if (!familyGroupsContainer) return;
+  familyGroupsContainer.innerHTML = "";
+  const groups = (FAM && FAM.buildFamilyFormGroups) ? FAM.buildFamilyFormGroups(entry || {}) : [];
+  renderFamilyGroupsEditor(groups);
+  const p = pitriGotraInputEl();
+  if (p) p.value = p.value || "";
+  lastTopGotra = (fGotra1.value || "").trim();
+  if (p && p.value.trim() !== "" && p.value.trim() !== lastTopGotra) {
+    // पहिले नै फरक गोत्र भएको डेटा हो भने स्वतः नबदल्ने
+  }
+}
+
+function collectFamilyGroups() {
+  const groups = [];
+  if (!familyGroupsContainer) return groups;
+  const cleanVal = v => String(v == null ? "" : v).replace(/\s+/g, " ").trim();
+  const cleanName = v => (FAM && FAM.parseNameSequence) ? FAM.parseNameSequence(v, { sep: ", " }) : cleanVal(v);
+  familyGroupsContainer.querySelectorAll(".fg-edit-group").forEach(groupEl => {
+    const id = groupEl.dataset.groupId || "";
+    const gotraIn = groupEl.querySelector(".fg-gotra-input");
+    const gotra = cleanVal(gotraIn ? gotraIn.value : "");
+    const rows = [];
+    groupEl.querySelectorAll(".fg-edit-row").forEach(rowEl => {
+      const slot = Number(rowEl.dataset.slot) || 0;
+      const relSel = rowEl.querySelector(".fg-rel");
+      const spouseSel = rowEl.querySelector(".fg-spouse-rel");
+      const leftNameIn = rowEl.querySelector(".fg-left-name");
+      const rightNameIn = rowEl.querySelector(".fg-right-name");
+      const row = {
+        slot,
+        added: rowEl.dataset.added === "1",
+        left: {
+          relation: cleanVal(relSel ? relSel.value : ""),
+          name: cleanName(leftNameIn ? leftNameIn.value : "")
+        }
+      };
+      if (spouseSel) {
+        row.right = {
+          relation: cleanVal(spouseSel.value),
+          name: cleanName(rightNameIn ? rightNameIn.value : "")
+        };
+      }
+      rows.push(row);
+    });
+    groups.push({ id, gotra, rows });
   });
-  return rows;
+  return groups;
 }
 
 function tithiRelationGroups() {
@@ -1419,8 +1543,7 @@ function openYajmanModal(idx) {
     fGotra1.value = e["गोत्र१"] || "";
     fMobile.value = e["मोबाईल नम्बर"] || "";
     fAddress.value = e["ठेगाना"] || "";
-    fGotra2.value = e["गोत्र२"] || "";
-    fillRelationRows(e);
+    fillFamilyGroups(e);
     fAnya.value = e["अन्य"] || "";
 
     if (e["पिता तिथि"]) addTithiEditorRow(/पति/.test(e["पिता तिथि"]) ? "पति तिथि" : "पिता तिथि", e["पिता तिथि"]);
@@ -1435,7 +1558,7 @@ function openYajmanModal(idx) {
     yajmanForm.reset();
     editIndexEl.value = "-1";
     if (fAddress) fAddress.value = "";
-    fillRelationRows(null);
+    fillFamilyGroups(null);
     addTithiEditorRow("पिता तिथि", "");
     if (deleteModalBtn) deleteModalBtn.hidden = true;
   }
@@ -1758,12 +1881,19 @@ todayBtn.addEventListener("click", goToday);
 printBtn.addEventListener("click", () => window.print());
 
 addTithiRowBtn.addEventListener("click", () => addTithiEditorRow("अन्य", ""));
-if (addRelationRowBtn) {
-  addRelationRowBtn.addEventListener("click", () => {
-    const row = addRelationRow(null);
-    if (row) {
-      const sel = row.querySelector(".re-rel");
-      if (sel) sel.focus();
+if (fGotra1) {
+  fGotra1.addEventListener("input", syncPitriGotraFromTop);
+}
+if (familyGroupsContainer) {
+  familyGroupsContainer.addEventListener("input", e => {
+    const target = e.target;
+    if (!target || !target.classList || !target.classList.contains("fg-gotra-input")) return;
+    const groupEl = target.closest(".fg-edit-group");
+    if (!groupEl || groupEl.dataset.groupId !== "pitri") return;
+    const val = target.value;
+    if (fGotra1 && (document.activeElement === target || !fGotra1.value.trim())) {
+      fGotra1.value = val;
+      lastTopGotra = val.trim();
     }
   });
 }
@@ -1807,12 +1937,18 @@ yajmanForm.addEventListener("submit", e => {
   base["गोत्र१"] = fGotra1.value.trim();
   base["मोबाईल नम्बर"] = fMobile.value.trim();
   base["ठेगाना"] = fAddress ? fAddress.value.trim() : "";
-  base["गोत्र२"] = fGotra2.value.trim();
-  const relationRows = collectRelationRows();
+  const familyGroups = collectFamilyGroups();
+  const matriGroup = familyGroups.find(g => g.id === "matri");
+  const matriGotraRaw = matriGroup ? matriGroup.gotra : "";
+  base["गोत्र२"] = (FAM && FAM.formatGotra) ? FAM.formatGotra(matriGotraRaw) : matriGotraRaw;
+  const relationRows = (FAM && FAM.relationRowsFromFamilyGroups)
+    ? FAM.relationRowsFromFamilyGroups(familyGroups)
+    : [];
   if (FAM && Array.isArray(FAM.RELATION_FIELDS)) {
     for (const f of FAM.RELATION_FIELDS) delete base[f.key];
   }
   delete base["विशेष नाता"];
+  base["पारिवारिक समूह"] = familyGroups;
   base["नाता सूची"] = relationRows;
   base["अन्य"] = fAnya.value.trim();
 
@@ -1996,10 +2132,13 @@ if (typeof setInterval === "function") {
   setInterval(dispatchDaily3DayNotifications, 60 * 60 * 1000);
 }
 
-// सुरुवात (पात्रो पहिले खुला हुन्छ)
+// सुरुवात (पात्रो पहिले खुला हुन्छ — भारी सूचना गणना पहिलो पेन्टपछि)
 yajmanList = loadYajmans();
 gotraList = loadGotras();
-updateHubBadges();
+updateHubBadges(true);
 goToday();
-initNotifications();
+scheduleAfterPaint(() => {
+  updateHubBadges();
+  initNotifications();
+});
 })();

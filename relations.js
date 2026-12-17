@@ -352,6 +352,498 @@
 
   const SPECIAL_RELATION_OPTIONS = RELATION_OPTIONS.slice();
 
+  // ================== नयाँ समूहबद्ध पारिवारिक फारम / भ्यु ==================
+  // प्रत्येक समूहमा एउटा गोत्र र तोकिएका जोडी-पङ्क्तिहरू हुन्छन्।
+  // rows[].left / right भनेको पङ्क्तिको बायाँ/दायाँ लेबल हो; right नभएको पङ्क्तिमा सपत्नी हुँदैन।
+  const FAMILY_GROUP_DEFS = [
+    {
+      id: "pitri",
+      title: "पितृ वंश",
+      defaultGotraKey: "गोत्र१",
+      rows: [
+        { left: "पिता", right: "माता" },
+        { left: "प्रपिता", right: "प्रमाता" },
+        { left: "बृद्ध प्रपिता", right: "बृद्ध प्रमाता" }
+      ]
+    },
+    {
+      id: "matri",
+      title: "मातृ वंश",
+      defaultGotraKey: "गोत्र२",
+      rows: [
+        { left: "मातामह", right: "मातामही" },
+        { left: "प्रमातामह", right: "प्रमातामही" },
+        { left: "बृद्ध मातामह", right: "बृद्ध मातामही" }
+      ]
+    },
+    {
+      id: "fatherBrothers",
+      title: "पिताका दाजुभाइ",
+      defaultGotraKey: "गोत्र१",
+      rows: [
+        { left: "ज्येष्ठ पिता", right: "सपत्नी", repeatable: true },
+        { left: "मध्यम पिता", right: "सपत्नी", repeatable: true, plus: true },
+        { left: "कनिष्ठ पिता", right: "सपत्नी", repeatable: true }
+      ]
+    },
+    {
+      id: "maternalUncles",
+      title: "मातुल",
+      defaultGotraKey: "गोत्र२",
+      rows: [
+        { left: "मातुल", right: "सपत्नी", repeatable: true, plus: true }
+      ]
+    },
+    {
+      id: "paternalAunts",
+      title: "पितृश्वसा",
+      defaultGotraKey: "गोत्र१",
+      rows: [
+        { left: "पितृश्वसा", right: null, repeatable: true, plus: true }
+      ]
+    },
+    {
+      id: "maternalAunts",
+      title: "मातृश्वसा",
+      defaultGotraKey: "गोत्र२",
+      rows: [
+        { left: "मातृश्वसा", right: null, repeatable: true, plus: true }
+      ]
+    },
+    {
+      id: "brothers",
+      title: "भ्रात",
+      defaultGotraKey: "गोत्र१",
+      rows: [
+        { left: "भ्रात", right: "सपत्नी", repeatable: true, plus: true }
+      ]
+    },
+    {
+      id: "sisters",
+      title: "भगिनी",
+      defaultGotraKey: "गोत्र१",
+      rows: [
+        { left: "भगिनी", right: null, repeatable: true, plus: true }
+      ]
+    },
+    {
+      id: "inLaws",
+      title: "जायापिता",
+      defaultGotraKey: "",
+      rows: [
+        { left: "जायापिता", right: "सपत्नी", repeatable: true }
+      ]
+    },
+    {
+      id: "guru",
+      title: "गुरु",
+      defaultGotraKey: "",
+      rows: [
+        { left: "गुरु", right: "सपत्नी", repeatable: true }
+      ]
+    },
+    {
+      id: "other",
+      title: "अन्य",
+      defaultGotraKey: "",
+      rows: [
+        { left: "अन्य", right: null, repeatable: true, plus: true }
+      ]
+    }
+  ];
+
+  const FAMILY_PRIMARY_OPTIONS = [
+    "पिता", "माता", "प्रपिता", "प्रमाता", "बृद्ध प्रपिता", "बृद्ध प्रमाता",
+    "मातामह", "मातामही", "प्रमातामह", "प्रमातामही", "बृद्ध मातामह", "बृद्ध मातामही",
+    "ज्येष्ठ पिता", "मध्यम पिता", "कनिष्ठ पिता",
+    "मातुल", "पितृश्वसा", "मातृश्वसा", "भ्रात", "भगिनी", "जायापिता", "गुरु"
+  ];
+  const FAMILY_RELATION_OPTIONS = FAMILY_PRIMARY_OPTIONS
+    .concat(RELATION_OPTIONS)
+    .filter((v, i, arr) => v && arr.indexOf(v) === i);
+  const SPOUSE_RELATION_OPTIONS = ["सपत्नी", "पति", "पत्नी"];
+
+  function familyDefById(id) {
+    return FAMILY_GROUP_DEFS.find(d => d.id === id) || null;
+  }
+
+  function defaultGroupGotra(def, entry) {
+    const key = def && def.defaultGotraKey;
+    if (!key) return "";
+    return formatGotra((entry || {})[key] || "");
+  }
+
+  function normalizeNameList(raw) {
+    return parseNameSequence(raw, { sep: ", " });
+  }
+
+  function makeDefaultFamilyRow(defRow, slot) {
+    return {
+      slot,
+      added: false,
+      left: { relation: defRow.left, name: "" },
+      right: defRow.right ? { relation: defRow.right, name: "" } : null
+    };
+  }
+
+  function normalizeStoredFamilyRow(raw, def, idx) {
+    const src = raw && typeof raw === "object" ? raw : {};
+    let slot = Number.isInteger(src.slot) && def.rows[src.slot] ? src.slot : -1;
+    if (slot < 0) slot = idx >= 0 && idx < def.rows.length ? idx : 0;
+    const defRow = def.rows[slot] || def.rows[0];
+    const leftSrc = src.left && typeof src.left === "object" ? src.left : {};
+    const rightSrc = src.right && typeof src.right === "object" ? src.right : {};
+    const leftRel = cleanText(leftSrc.relation || "") || defRow.left || "";
+    const leftName = normalizeNameList(leftSrc.name || "");
+    let right = null;
+    if (defRow.right) {
+      const rightRel = cleanText(rightSrc.relation || "") || defRow.right || "सपत्नी";
+      right = { relation: rightRel, name: normalizeNameList(rightSrc.name || "") };
+    }
+    return {
+      slot,
+      added: !!src.added,
+      left: { relation: leftRel, name: leftName },
+      right
+    };
+  }
+
+  function loadStoredFamilyGroups(entry) {
+    const e = entry || {};
+    const stored = Array.isArray(e["पारिवारिक समूह"]) ? e["पारिवारिक समूह"] : [];
+    const byId = new Map();
+    for (const g of stored) {
+      if (g && typeof g === "object" && g.id) byId.set(g.id, g);
+    }
+    return FAMILY_GROUP_DEFS.map(def => {
+      const sg = byId.get(def.id);
+      const defaults = def.rows.map((r, i) => makeDefaultFamilyRow(r, i));
+      const group = {
+        id: def.id,
+        title: def.title,
+        gotra: sg && sg.gotra != null ? cleanText(sg.gotra) : defaultGroupGotra(def, e),
+        rows: defaults
+      };
+      if (sg && Array.isArray(sg.rows) && sg.rows.length) {
+        const rows = sg.rows.map((sr, idx) => normalizeStoredFamilyRow(sr, def, idx));
+        // पुरानो/अपूर्ण डेटामा पनि तोकिएका आधारभूत पङ्क्तिहरू सधैं उपलब्ध हुनुपर्छ
+        def.rows.forEach((_, slot) => {
+          if (!rows.some(r => r.slot === slot)) {
+            let insertAt = rows.findIndex(r => typeof r.slot === "number" && r.slot > slot);
+            if (insertAt < 0) {
+              for (let k = rows.length - 1; k >= 0; k--) {
+                if (typeof rows[k].slot === "number" && rows[k].slot < slot) { insertAt = k + 1; break; }
+              }
+            }
+            if (insertAt < 0) insertAt = rows.length;
+            rows.splice(insertAt, 0, defaults[slot]);
+          }
+        });
+        group.rows = rows;
+      }
+      return group;
+    });
+  }
+
+  function familyRowHasData(row) {
+    return !!(row && ((row.left && row.left.name) || (row.right && row.right.name)));
+  }
+
+  function familyAppendName(existing, extra) {
+    const a = normalizeNameList(existing);
+    const b = normalizeNameList(extra);
+    if (!b) return a;
+    if (!a) return b;
+    return a + ", " + b;
+  }
+
+  function insertFamilyRowAfterSlot(group, slot, newRow) {
+    let insertAt = -1;
+    for (let i = group.rows.length - 1; i >= 0; i--) {
+      if (group.rows[i].slot === slot) { insertAt = i + 1; break; }
+    }
+    if (insertAt < 0) insertAt = group.rows.length;
+    group.rows.splice(insertAt, 0, newRow);
+    return newRow;
+  }
+
+  function makeExtraFamilyRow(group, slot, opts) {
+    const def = familyDefById(group.id);
+    const defRow = def && def.rows[slot] ? def.rows[slot] : { left: opts && opts.leftRel || "अन्य", right: null };
+    const row = makeDefaultFamilyRow(defRow, slot);
+    row.added = true;
+    if (opts) {
+      if (opts.leftRel) row.left.relation = opts.leftRel;
+      if (opts.leftName) row.left.name = normalizeNameList(opts.leftName);
+      if (row.right) {
+        if (opts.rightRel) row.right.relation = opts.rightRel;
+        if (opts.rightName) row.right.name = normalizeNameList(opts.rightName);
+      }
+    }
+    return row;
+  }
+
+  // पुरानो/सामान्य नाता-पङ्क्तिलाई नयाँ समूह संरचनामा मिलाउने नक्सा
+  const FAMILY_RELATION_MAP = new Map();
+  const FAMILY_SPOUSE_CANONICAL = {
+    "ज्येष्ठ पिता": "ज्येष्ठ पिताकी पत्नी",
+    "मध्यम पिता": "मध्यम पिताकी पत्नी",
+    "कनिष्ठ पिता": "कनिष्ठ पिताकी पत्नी",
+    "मातुल": "मामी/मातुलानी",
+    "भ्रात": "भाइ १ की पत्नी",
+    "जायापिता": "सासु",
+    "गुरु": "गुरुपत्नी"
+  };
+
+  function famRegSlot(rel, groupId, slot, side) {
+    FAMILY_RELATION_MAP.set(cleanText(rel), { type: "slot", groupId, slot, side });
+  }
+  function famRegLeft(rel, groupId, slot, primary) {
+    FAMILY_RELATION_MAP.set(cleanText(rel), { type: "left", groupId, slot, primary });
+  }
+  function famRegSpouse(rel, groupId, slot, primary) {
+    FAMILY_RELATION_MAP.set(cleanText(rel), { type: "spouse", groupId, slot, primary });
+  }
+
+  // पितृ वंश
+  famRegSlot("पिता", "pitri", 0, "left");
+  famRegSlot("माता", "pitri", 0, "right");
+  famRegSlot("प्रपिता", "pitri", 1, "left");
+  famRegSlot("प्रमाता", "pitri", 1, "right");
+  famRegSlot("बृद्ध प्रपिता", "pitri", 2, "left");
+  famRegSlot("बृ प्रपिता", "pitri", 2, "left");
+  famRegSlot("बृद्ध प्रमाता", "pitri", 2, "right");
+  famRegSlot("बृ प्रमाता", "pitri", 2, "right");
+  // मातृ वंश
+  famRegSlot("मातामह", "matri", 0, "left");
+  famRegSlot("मातामही", "matri", 0, "right");
+  famRegSlot("प्रमातामह", "matri", 1, "left");
+  famRegSlot("प्र मातामह", "matri", 1, "left");
+  famRegSlot("प्रमातामही", "matri", 1, "right");
+  famRegSlot("प्र मातामही", "matri", 1, "right");
+  famRegSlot("बृद्ध मातामह", "matri", 2, "left");
+  famRegSlot("बृद्ध प्रमातामह", "matri", 2, "left");
+  famRegSlot("बृप्रमातामह", "matri", 2, "left");
+  famRegSlot("बृद्ध मातामही", "matri", 2, "right");
+  famRegSlot("बृद्ध प्रमातामही", "matri", 2, "right");
+  famRegSlot("बृप्रमातामही", "matri", 2, "right");
+  // पिताका दाजुभाइ
+  famRegLeft("ज्येष्ठ पिता", "fatherBrothers", 0, "ज्येष्ठ पिता");
+  famRegSpouse("ज्येष्ठ पिताकी पत्नी", "fatherBrothers", 0, "ज्येष्ठ पिता");
+  famRegSpouse("ज्येष्ठ पिताको सपत्नी", "fatherBrothers", 0, "ज्येष्ठ पिता");
+  famRegLeft("मध्यम पिता", "fatherBrothers", 1, "मध्यम पिता");
+  famRegSpouse("मध्यम पिताकी पत्नी", "fatherBrothers", 1, "मध्यम पिता");
+  famRegSpouse("मध्यम पिताको सपत्नी", "fatherBrothers", 1, "मध्यम पिता");
+  famRegLeft("कनिष्ठ पिता", "fatherBrothers", 2, "कनिष्ठ पिता");
+  famRegSpouse("कनिष्ठ पिताकी पत्नी", "fatherBrothers", 2, "कनिष्ठ पिता");
+  famRegSpouse("कनिष्ठ पिताको सपत्नी", "fatherBrothers", 2, "कनिष्ठ पिता");
+  famRegSpouse("ज्येष्ठ पिताकी सपत्नी", "fatherBrothers", 0, "ज्येष्ठ पिता");
+  famRegSpouse("मध्यम पिताकी सपत्नी", "fatherBrothers", 1, "मध्यम पिता");
+  famRegSpouse("कनिष्ठ पिताकी सपत्नी", "fatherBrothers", 2, "कनिष्ठ पिता");
+  // मातुल
+  famRegLeft("मातुल", "maternalUncles", 0, "मातुल");
+  famRegLeft("मामा/मातुल", "maternalUncles", 0, "मातुल");
+  famRegLeft("मामा", "maternalUncles", 0, "मातुल");
+  famRegSpouse("मामी/मातुलानी", "maternalUncles", 0, "मातुल");
+  famRegSpouse("मामी", "maternalUncles", 0, "मातुल");
+  famRegSpouse("मातुलानी", "maternalUncles", 0, "मातुल");
+  // पितृश्वसा (सपत्नी हुँदैन)
+  famRegLeft("पितृश्वसा", "paternalAunts", 0, "पितृश्वसा");
+  famRegLeft("पिताकी बहिनी", "paternalAunts", 0, "पितृश्वसा");
+  // मातृश्वसा (सपत्नी हुँदैन)
+  famRegLeft("मातृश्वसा", "maternalAunts", 0, "मातृश्वसा");
+  famRegLeft("आमाकी बहिनी", "maternalAunts", 0, "मातृश्वसा");
+  // भ्रात
+  ["भ्रात", "भ्रात १", "भ्रात २", "भाइ १", "भाइ २", "भाइ", "भाई"].forEach(r => famRegLeft(r, "brothers", 0, "भ्रात"));
+  ["भाइ १ की पत्नी", "भाइ २ की पत्नी", "भाइकी पत्नी", "भ्रातकी पत्नी", "भ्रातकी सपत्नी"].forEach(r => famRegSpouse(r, "brothers", 0, "भ्रात"));
+  // भगिनी (सपत्नी हुँदैन)
+  ["भगिनी", "भगीनी", "बहिनी १", "बहिनी २", "बहिनी"].forEach(r => famRegLeft(r, "sisters", 0, "भगिनी"));
+  // जायापिता
+  famRegLeft("जायापिता", "inLaws", 0, "जायापिता");
+  famRegLeft("ससुर", "inLaws", 0, "जायापिता");
+  famRegSpouse("सासु", "inLaws", 0, "जायापिता");
+  // गुरु
+  famRegLeft("गुरु", "guru", 0, "गुरु");
+  famRegLeft("गायत्री गुरु", "guru", 0, "गुरु");
+  famRegSpouse("गुरुपत्नी", "guru", 0, "गुरु");
+
+  function applyRelationRowsToFamilyGroups(groups, relRows) {
+    const groupOf = id => groups.find(g => g.id === id) || null;
+    const lastByPrimary = new Map();
+
+    for (const rr of (relRows || [])) {
+      if (!rr) continue;
+      const rel = cleanText(rr.relation || "");
+      const name = normalizeNameList(rr.name || "");
+      if (!name) continue;
+      const info = FAMILY_RELATION_MAP.get(rel);
+
+      if (!info) {
+        // अन्य / विशेष नाता
+        const g = groupOf("other");
+        if (!g) continue;
+        if (rr.gotra && !g.gotra) g.gotra = formatGotra(rr.gotra);
+        const base = g.rows[0];
+        if (base && !familyRowHasData(base)) {
+          base.left.relation = rel || base.left.relation;
+          base.left.name = name;
+        } else {
+          insertFamilyRowAfterSlot(g, 0, makeExtraFamilyRow(g, 0, { leftRel: rel || "अन्य", leftName: name }));
+        }
+        continue;
+      }
+
+      const g = groupOf(info.groupId);
+      if (!g) continue;
+      if (rr.gotra && !g.gotra) g.gotra = formatGotra(rr.gotra);
+      const defaultRow = g.rows.find(r => r.slot === info.slot) || g.rows[0];
+
+      if (info.type === "slot") {
+        const baseRow = g.rows.find(r => r.slot === info.slot) || defaultRow;
+        const side = info.side;
+        if (side === "left") {
+          baseRow.left.name = familyAppendName(baseRow.left.name, name);
+        } else if (baseRow.right) {
+          baseRow.right.name = familyAppendName(baseRow.right.name, name);
+        }
+        continue;
+      }
+
+      if (info.type === "left") {
+        const primary = info.primary;
+        let target = null;
+        if (defaultRow && !defaultRow.left.name && !(defaultRow.right && defaultRow.right.name)) {
+          target = defaultRow;
+        }
+        if (!target) {
+          target = makeExtraFamilyRow(g, info.slot, { leftRel: primary, leftName: name });
+          insertFamilyRowAfterSlot(g, info.slot, target);
+        } else {
+          target.left.relation = primary;
+          target.left.name = name;
+        }
+        lastByPrimary.set(info.groupId + "|" + primary, target);
+        continue;
+      }
+
+      if (info.type === "spouse") {
+        const primary = info.primary;
+        const key = info.groupId + "|" + primary;
+        let target = lastByPrimary.get(key) || null;
+        if (!target) {
+          const candidates = g.rows.filter(r => cleanText(r.left.relation) === primary);
+          if (candidates.length) target = candidates[candidates.length - 1];
+        }
+        if (!target) {
+          if (defaultRow && !defaultRow.left.name && !(defaultRow.right && defaultRow.right.name)) {
+            target = defaultRow;
+            target.left.relation = primary;
+          } else {
+            target = makeExtraFamilyRow(g, info.slot, { leftRel: primary });
+            insertFamilyRowAfterSlot(g, info.slot, target);
+          }
+        }
+        if (!target.right) target.right = { relation: "सपत्नी", name: "" };
+        target.right.relation = "सपत्नी";
+        target.right.name = familyAppendName(target.right.name, name);
+        lastByPrimary.set(key, target);
+      }
+    }
+    return groups;
+  }
+
+  function buildFamilyFormGroups(entry) {
+    const e = entry || {};
+    if (Array.isArray(e["पारिवारिक समूह"])) return loadStoredFamilyGroups(e);
+
+    const groups = FAMILY_GROUP_DEFS.map(def => ({
+      id: def.id,
+      title: def.title,
+      gotra: def.id === "pitri" || def.id === "matri" ? defaultGroupGotra(def, e) : "",
+      rows: def.rows.map((r, i) => makeDefaultFamilyRow(r, i))
+    }));
+    applyRelationRowsToFamilyGroups(groups, getBaseRelationRows(e));
+
+    // नाम भएका तर गोत्र खाली भएका समूहमा मूल/मावली गोत्रबाट डिफल्ट भर्ने
+    for (const g of groups) {
+      if (g.gotra) continue;
+      const def = familyDefById(g.id);
+      if (def && def.defaultGotraKey && g.rows.some(familyRowHasData)) {
+        const dg = defaultGroupGotra(def, e);
+        if (dg) g.gotra = dg;
+      }
+    }
+    return groups;
+  }
+
+  function relationRowsFromFamilyGroups(groups) {
+    const out = [];
+    if (!Array.isArray(groups)) return out;
+    const byId = new Map();
+    for (const g of groups) {
+      if (g && typeof g === "object" && g.id) byId.set(g.id, g);
+    }
+    for (const def of FAMILY_GROUP_DEFS) {
+      const g = byId.get(def.id);
+      if (!g) continue;
+      const gotra = formatGotra(g.gotra || "");
+      const rows = Array.isArray(g.rows)
+        ? g.rows.map((sr, idx) => normalizeStoredFamilyRow(sr, def, idx))
+        : [];
+      for (const r of rows) {
+        const leftName = normalizeNameList(r.left && r.left.name);
+        const leftRel = cleanText(r.left && r.left.relation) || def.rows[r.slot] && def.rows[r.slot].left || "";
+        if (leftName) {
+          out.push({ relation: leftRel, name: leftName, gotra, field: def.id, kind: "group" });
+        }
+        if (r.right) {
+          const rightName = normalizeNameList(r.right.name);
+          if (rightName) {
+            const rightRel = cleanText(r.right.relation) || "सपत्नी";
+            const spouseRel = rightRel === "सपत्नी"
+              ? (FAMILY_SPOUSE_CANONICAL[leftRel] || "सपत्नी")
+              : rightRel;
+            out.push({ relation: spouseRel, name: rightName, gotra: "", field: def.id, kind: "group-spouse" });
+          }
+        }
+      }
+    }
+    return out;
+  }
+
+  function splitDisplayNames(raw) {
+    const s = normalizeNameList(raw);
+    if (!s) return [];
+    return s.split(/,\s*/u).map(normalizeName).filter(Boolean);
+  }
+
+  function buildFamilyGroupsForView(formGroups) {
+    const out = [];
+    for (const g of (formGroups || [])) {
+      const rows = [];
+      for (const r of (g.rows || [])) {
+        const leftNames = splitDisplayNames(r.left && r.left.name);
+        const rightNames = splitDisplayNames(r.right && r.right.name);
+        if (!leftNames.length && !rightNames.length) continue;
+        rows.push({
+          left: leftNames.length ? {
+            relation: cleanText(r.left.relation) || "",
+            names: leftNames,
+            name: leftNames.join(", ")
+          } : null,
+          right: rightNames.length ? {
+            relation: cleanText(r.right.relation) || "सपत्नी",
+            names: rightNames,
+            name: rightNames.join(", ")
+          } : null
+        });
+      }
+      if (!rows.length) continue;
+      out.push({ id: g.id, title: g.title || "", gotra: formatGotra(g.gotra || ""), rows });
+    }
+    return out;
+  }
+
   // रिड-वन्लि पेजमा सधैं देखिने पितृ / मातृ पक्षका १२ निर्धारित नाता
   const PITRI_FIXED_RELATIONS = [
     { label: "पिता", relation: "पिता" },
@@ -528,10 +1020,16 @@
     return rows;
   }
 
-  function getRelationRows(entry) {
+  function getBaseRelationRows(entry) {
     const e = entry || {};
     if (Array.isArray(e["नाता सूची"])) return normalizeStoredRelationRows(e["नाता सूची"]);
     return legacyRelationRows(e);
+  }
+
+  function getRelationRows(entry) {
+    const e = entry || {};
+    if (Array.isArray(e["पारिवारिक समूह"])) return relationRowsFromFamilyGroups(e["पारिवारिक समूह"]);
+    return getBaseRelationRows(e);
   }
 
   function getRelationNames(entry, relation) {
@@ -707,6 +1205,8 @@
       });
     }
 
+    const familyGroups = buildFamilyGroupsForView(buildFamilyFormGroups(e));
+
     return {
       name,
       gotra,
@@ -721,6 +1221,7 @@
       extraRows,
       relationRows,
       groups,
+      familyGroups,
       shraddhaNames,
       notes: cleanText(e["अन्य"] || "")
     };
@@ -739,6 +1240,13 @@
     getRelationNames,
     buildShraddhaNames,
     buildFamilyView,
+    FAMILY_GROUP_DEFS,
+    FAMILY_RELATION_OPTIONS,
+    FAMILY_PRIMARY_OPTIONS,
+    SPOUSE_RELATION_OPTIONS,
+    buildFamilyFormGroups,
+    buildFamilyGroupsForView,
+    relationRowsFromFamilyGroups,
     RELATION_GROUPS,
     RELATION_FIELDS,
     RELATION_OPTIONS,
