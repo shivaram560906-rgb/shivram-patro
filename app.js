@@ -543,6 +543,13 @@ function saveYajmans() {
   invalidateYajmanCaches();
 }
 
+function canonicalTithiRelationLabel(rel) {
+  const s = String(rel == null ? "" : rel).trim();
+  if (!s) return "";
+  if (FAM && typeof FAM.canonicalTithiRelationLabel === "function") return FAM.canonicalTithiRelationLabel(s);
+  return s;
+}
+
 function extractEntryTithis(entry) {
   const list = [];
   const relNames = rel => {
@@ -567,7 +574,9 @@ function extractEntryTithis(entry) {
   if (Array.isArray(entry["अतिरिक्त तिथिहरू"])) {
     for (const extra of entry["अतिरिक्त तिथिहरू"]) {
       if (extra && extra.tithi && String(extra.tithi).trim()) {
-        list.push({ rel: (extra.label || "अन्य तिथि").trim(), raw: String(extra.tithi).trim() });
+        const rawLabel = String(extra.label || "").trim();
+        const relLabel = canonicalTithiRelationLabel(rawLabel) || "अन्य तिथि";
+        list.push({ rel: relLabel, raw: String(extra.tithi).trim() });
       }
     }
   }
@@ -973,15 +982,19 @@ function detailLineageRowsHtml(rows) {
 }
 
 function detailDefaultGotraForRelation(relation, view) {
-  const rel = String(relation || "").trim();
+  const raw = String(relation || "").trim();
+  const rel = (FAM && typeof FAM.canonicalRelationLabel === "function") ? FAM.canonicalRelationLabel(raw) : raw;
   const pitri = new Set([
     "पिता", "माता", "प्रपिता", "प्रमाता", "बृद्ध प्रपिता", "बृद्ध प्रमाता",
-    "ज्येष्ठ पिता", "मध्यम पिता", "कनिष्ठ पिता", "भाइ १", "भाइ २",
-    "बहिनी १", "बहिनी २", "पिताकी बहिनी", "दाजु", "दिदी", "भाइ", "बहिनी"
+    "पितामह", "पितामही",
+    "ज्येष्ठ पितृव्य", "मध्यम पितृव्य", "कनिष्ठ पितृव्य",
+    "भ्राता", "भ्राता १", "भ्राता २", "ज्येष्ठ भ्राता",
+    "भगिनी", "भगिनी १", "भगिनी २", "ज्येष्ठ भगिनी",
+    "पितृश्वसा", "पुत्र", "पुत्री", "पौत्र", "पौत्री"
   ]);
   const matri = new Set([
     "मातामह", "मातामही", "प्रमातामह", "प्रमातामही", "बृद्ध मातामह", "बृद्ध मातामही",
-    "मामा/मातुल", "आमाकी बहिनी"
+    "मातुल", "मातुलानी", "मातृश्वसा"
   ]);
   if (pitri.has(rel)) return view.pitriGotra || "";
   if (matri.has(rel)) return view.matriGotra || "";
@@ -1336,41 +1349,106 @@ function syncPitriGotraFromTop() {
   lastTopGotra = curTop;
 }
 
+function relationNeedsSpouseBox(rel) {
+  if (FAM && typeof FAM.relationNeedsSpouse === "function") return FAM.relationNeedsSpouse(rel);
+  return /^(?:स्वसुर|ससुर|श्वसुर|प्रश्वसुर|प्र\s*स्वसुर|प्रस्वसुर|प्र\s*ससुर|प्रससुर|बृद्ध\s*प्रश्वसुर|बृद्ध\s*स्वसुर|बृद्ध\s*ससुर|बृ\s*प्रस्वसुर|बृप्रस्वसुर|बृ\s*प्रससुर|बृप्रससुर)$/u.test(String(rel || "").trim());
+}
+
+function familyRowLeftPlaceholder(rel) {
+  const r = String(rel || "").trim();
+  if (r === "पति") return "पतिको नाम";
+  if (relationNeedsSpouseBox(r)) return "स्वसुरको नाम";
+  return "";
+}
+
+function familyRightCellHtml(relation, name, placeholder) {
+  const ph = placeholder ? ` placeholder="${esc(placeholder)}"` : "";
+  return `<div class="fg-cell fg-cell-right">
+      <select class="fg-rel fg-spouse-rel" aria-label="सपत्नी">${relationOptionsHtml(relation || "सपत्नी", familySpouseOptions())}</select>
+      <input type="text" class="fg-name fg-right-name" value="${esc(name || "")}"${ph} autocomplete="off">
+    </div>`;
+}
+
+function syncFamilyRowSpouseBox(groupId, rowEl) {
+  if (groupId !== "other" || !rowEl) return;
+  const leftSel = rowEl.querySelector(".fg-rel");
+  if (!leftSel) return;
+  const rel = leftSel.value;
+  const needs = relationNeedsSpouseBox(rel);
+  let rightCell = rowEl.querySelector(".fg-cell-right");
+  if (needs && !rightCell) {
+    const holder = document.createElement("div");
+    holder.innerHTML = familyRightCellHtml("सपत्नी", "", "सपत्नीको नाम");
+    rightCell = holder.firstElementChild;
+    const actions = rowEl.querySelector(".fg-row-actions");
+    if (actions) rowEl.insertBefore(rightCell, actions);
+    else rowEl.appendChild(rightCell);
+    rowEl.classList.remove("no-right");
+    rowEl.classList.add("has-right");
+    rightCell.querySelectorAll("input, select").forEach(autoSizeFormControl);
+  } else if (!needs && rightCell) {
+    rightCell.remove();
+    rightCell = null;
+    rowEl.classList.remove("has-right");
+    rowEl.classList.add("no-right");
+  }
+  const leftNameIn = rowEl.querySelector(".fg-left-name");
+  if (leftNameIn) {
+    const ph = familyRowLeftPlaceholder(rel);
+    if (ph) leftNameIn.setAttribute("placeholder", ph);
+    else leftNameIn.removeAttribute("placeholder");
+    autoSizeFormControl(leftNameIn);
+  }
+  if (rightCell) rightCell.querySelectorAll("input, select").forEach(autoSizeFormControl);
+  autoSizeFormControl(leftSel);
+  scheduleFormControlSizing();
+}
+
 function createFamilyRowEl(groupId, rowData) {
   const def = FAM && Array.isArray(FAM.FAMILY_GROUP_DEFS)
     ? FAM.FAMILY_GROUP_DEFS.find(d => d.id === groupId)
     : null;
+  const isOtherGroup = groupId === "other";
   const slot = Number.isInteger(rowData.slot) ? rowData.slot : 0;
   const baseDef = def && def.rows[slot] ? def.rows[slot] : null;
-  const hasRight = !!(rowData.right);
+  const leftRel = (rowData.left && rowData.left.relation) || "";
+  const needsSpouseBox = isOtherGroup && relationNeedsSpouseBox(leftRel);
+  const hasRight = !!(rowData.right) || needsSpouseBox;
   const canPlus = !!(baseDef && baseDef.plus);
   const canRemove = !!rowData.added;
   const actionsHtml = `${canPlus ? `<button type="button" class="fg-plus" title="थप्नुहोस्" aria-label="थप्नुहोस्">+</button>` : ""}${canRemove ? `<button type="button" class="fg-remove" title="हटाउनुहोस्" aria-label="हटाउनुहोस्">✕</button>` : ""}`;
+  const rightRel = (rowData.right && rowData.right.relation) || "सपत्नी";
+  const rightName = (rowData.right && rowData.right.name) || "";
+  const leftPh = isOtherGroup ? familyRowLeftPlaceholder(leftRel) : "";
+  const rightPh = isOtherGroup ? "सपत्नीको नाम" : "";
   const rowEl = document.createElement("div");
   rowEl.className = `fg-edit-row ${hasRight ? "has-right" : "no-right"}${actionsHtml ? " has-actions" : ""}`;
   rowEl.dataset.slot = String(slot);
   if (canRemove) rowEl.dataset.added = "1";
   rowEl.innerHTML = `
     <div class="fg-cell">
-      <select class="fg-rel" aria-label="नाता">${relationOptionsHtml(rowData.left && rowData.left.relation, familyPrimaryOptions())}</select>
-      <input type="text" class="fg-name fg-left-name" value="${esc((rowData.left && rowData.left.name) || "")}" autocomplete="off">
+      <select class="fg-rel" aria-label="नाता">${relationOptionsHtml(leftRel, familyPrimaryOptions())}</select>
+      <input type="text" class="fg-name fg-left-name" value="${esc((rowData.left && rowData.left.name) || "")}"${leftPh ? ` placeholder="${esc(leftPh)}"` : ""} autocomplete="off">
     </div>
-    ${hasRight ? `<div class="fg-cell fg-cell-right">
-      <select class="fg-rel fg-spouse-rel" aria-label="सपत्नी">${relationOptionsHtml(rowData.right && rowData.right.relation, familySpouseOptions())}</select>
-      <input type="text" class="fg-name fg-right-name" value="${esc((rowData.right && rowData.right.name) || "")}" autocomplete="off">
-    </div>` : ""}
+    ${hasRight ? familyRightCellHtml(rightRel, rightName, rightPh) : ""}
     ${actionsHtml ? `<div class="fg-row-actions">${actionsHtml}</div>` : ""}
   `;
+  const leftRelSel = rowEl.querySelector(".fg-rel");
+  if (leftRelSel && isOtherGroup) {
+    leftRelSel.addEventListener("change", () => syncFamilyRowSpouseBox(groupId, rowEl));
+  }
   const plusBtn = rowEl.querySelector(".fg-plus");
   if (plusBtn) {
     plusBtn.addEventListener("click", () => {
-      const leftRel = rowEl.querySelector(".fg-rel") ? rowEl.querySelector(".fg-rel").value : "";
-      const rightRel = rowEl.querySelector(".fg-spouse-rel") ? rowEl.querySelector(".fg-spouse-rel").value : "";
+      const curLeft = rowEl.querySelector(".fg-rel") ? rowEl.querySelector(".fg-rel").value : "";
+      const curRightCell = rowEl.querySelector(".fg-cell-right");
+      const curRightSel = curRightCell ? curRightCell.querySelector(".fg-spouse-rel") : null;
+      const rightRelNow = curRightSel ? curRightSel.value : "";
       const newRow = {
         slot,
         added: true,
-        left: { relation: leftRel, name: "" },
-        right: hasRight ? { relation: rightRel, name: "" } : null
+        left: { relation: curLeft, name: "" },
+        right: curRightCell ? { relation: rightRelNow, name: "" } : null
       };
       const newEl = createFamilyRowEl(groupId, newRow);
       rowEl.parentNode.insertBefore(newEl, rowEl.nextSibling);
@@ -1467,7 +1545,7 @@ function collectFamilyGroups() {
 
 function tithiRelationGroups() {
   if (FAM && Array.isArray(FAM.TITHI_RELATION_GROUPS)) return FAM.TITHI_RELATION_GROUPS;
-  return [{ label: "तिथि", options: ["पिता तिथि", "माता तिथि", "पति तिथि", "पत्नी तिथि", "हजुरबुवा", "हजुरआमा", "अन्य"] }];
+  return [{ label: "तिथि", options: ["पिता तिथि", "माता तिथि", "पति तिथि", "पत्नी तिथि", "पितामह तिथि", "पितामही तिथि", "अन्य"] }];
 }
 
 function allTithiRelations() {
@@ -1510,7 +1588,7 @@ function tithiDayOptionsHtml(paksha, selectedNo) {
 
 function tithiOtherRelationOptionsHtml(relVal) {
   const groups = tithiRelationGroups();
-  const val = String(relVal || "").trim();
+  const val = canonicalTithiRelationLabel(relVal);
   const available = allTithiRelations().filter(r => r !== "पिता तिथि" && r !== "माता तिथि");
   let selected = "";
   let custom = "";
@@ -1614,8 +1692,8 @@ function addOtherTithiEditorRow(label, rawVal) {
 function fillTithiEditor(entry) {
   tithiRowsContainer.innerHTML = "";
   if (!entry) {
-    addFixedTithiEditorRow("pita", "पिताको तिथि", "");
-    addFixedTithiEditorRow("mata", "माताको तिथि", "");
+    addFixedTithiEditorRow("pita", "पिता तिथि", "");
+    addFixedTithiEditorRow("mata", "माता तिथि", "");
     addOtherTithiEditorRow("", "");
     return;
   }
@@ -1629,14 +1707,15 @@ function fillTithiEditor(entry) {
   if (Array.isArray(entry["अतिरिक्त तिथिहरू"])) {
     for (const ex of entry["अतिरिक्त तिथिहरू"]) {
       if (!ex) continue;
-      const label = String(ex.label || "अन्य").trim() || "अन्य";
+      const rawLabel = String(ex.label == null ? "" : ex.label).trim();
+      const label = rawLabel ? (canonicalTithiRelationLabel(rawLabel) || rawLabel) : "";
       const tithi = String(ex.tithi || "").trim();
-      if (!label && !tithi) continue;
+      if (!rawLabel && !tithi) continue;
       extras.push({ label, tithi });
     }
   }
-  addFixedTithiEditorRow("pita", "पिताको तिथि", pitaRaw);
-  addFixedTithiEditorRow("mata", "माताको तिथि", mataRaw);
+  addFixedTithiEditorRow("pita", "पिता तिथि", pitaRaw);
+  addFixedTithiEditorRow("mata", "माता तिथि", mataRaw);
   if (!extras.length) extras.push({ label: "", tithi: "" });
   for (const ex of extras) addOtherTithiEditorRow(ex.label, ex.tithi);
 }
@@ -1682,7 +1761,10 @@ function collectTithiEditorData() {
     const relSel = row.querySelector(".tr-rel");
     const customIn = row.querySelector(".tr-rel-custom");
     let label = relSel ? relSel.value.trim() : "";
-    if (label === "अन्य" && customIn && customIn.value.trim()) label = customIn.value.trim();
+    if (label === "अन्य" && customIn && customIn.value.trim()) {
+      const custom = customIn.value.trim();
+      label = canonicalTithiRelationLabel(custom) || custom;
+    }
     if (!label) label = "अन्य";
     extras.push({ label, tithi: raw });
   });

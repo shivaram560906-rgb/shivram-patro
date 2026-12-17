@@ -821,6 +821,8 @@ mark.hl{background:#fff176;color:#000;padding:0 2px;border-radius:2px}
 }
 .detail-fam-group[data-group-id="pitri"]{border-left-color:#7c1919}
 .detail-fam-group[data-group-id="matri"]{border-left-color:#b3742a}
+.detail-fam-group[data-group-id="husband"]{border-left-color:#8e3b46}
+.detail-fam-group[data-group-id="swasur"]{border-left-color:#9a5a24}
 .detail-fam-head{
   display:flex;align-items:center;gap:7px 12px;flex-wrap:wrap;
   padding-bottom:9px;margin-bottom:10px;border-bottom:1px solid #e6d8c0;
