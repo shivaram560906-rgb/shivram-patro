@@ -527,8 +527,34 @@ mark.hl{background:#fff176;color:#000;padding:0 2px;border-radius:2px}
 .tithi-editor-section{border:1px solid #d5c8b2;border-radius:8px;padding:10px 12px;background:#faf6ec}
 .section-row{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap}
 .section-row h3{margin:0;font-size:.95rem;color:#5c1111;min-width:0}
-.tithi-edit-row{display:grid;grid-template-columns:160px 1fr 1fr 1fr 1.2fr auto;gap:6px;align-items:center;margin-bottom:8px}
-.tithi-edit-row .tr-rel-custom,.special-rel-row .sr-custom{grid-column:1 / -1}
+.special-rel-row .sr-custom{grid-column:1 / -1}
+.tithi-fixed-list{display:flex;flex-direction:column;gap:8px}
+.tithi-edit-row{
+  position:relative;display:flex;flex-wrap:wrap;align-items:flex-end;gap:8px 10px;
+  margin:0;padding:9px 10px;border:1px solid #e2d3bc;border-radius:9px;background:#fffdf8;min-width:0;
+}
+.tithi-edit-row.tithi-other-row{padding-right:42px}
+.tithi-edit-row .tr-fixed-title{
+  flex:0 0 98px;padding-bottom:9px;font-family:"Noto Serif Devanagari",serif;
+  font-size:.9rem;font-weight:800;color:#5c1111;line-height:1.3;min-width:0;
+}
+.tithi-edit-row.tithi-other-row .tr-fixed-title{flex-basis:44px}
+.tr-tithi-fields{display:flex;flex-wrap:wrap;align-items:flex-end;gap:7px 8px;flex:1 1 260px;min-width:0}
+.tr-field{display:flex;flex-direction:column;gap:3px;min-width:0;max-width:100%;font-size:.72rem;font-weight:700;color:#6b5b49;line-height:1.2}
+.tr-field-label{font-size:.72rem;font-weight:700;color:#6b5b49;letter-spacing:.01em;line-height:1.15}
+.tithi-edit-row .tr-field select,.tithi-edit-row .tr-field input{
+  width:auto;max-width:100%;padding:6px 8px;border:1px solid #b9aa94;border-radius:7px;background:#fff;color:#111;
+  font-weight:700;font-size:.86rem;line-height:1.3;min-height:34px;
+}
+.tithi-edit-row .tr-field select{background:#f7eddb;border-color:#d8c4a4;color:#5c1111;padding-right:6px}
+.tithi-edit-row .tr-field input{font-weight:600}
+.tithi-edit-row .tr-field input::placeholder{color:#a0937f;font-weight:500}
+.tithi-edit-row .tr-rm{
+  position:absolute;top:6px;right:6px;width:26px;height:26px;min-width:26px;min-height:26px;padding:0;
+  display:inline-flex;align-items:center;justify-content:center;border-radius:50%;
+  background:#fff;color:#8a2a1f;border:1px solid #d8b0a8;font:inherit;font-size:.82rem;font-weight:800;line-height:1;cursor:pointer;
+}
+.tithi-edit-row .tr-rm:hover{background:#fbe9e7}
 .family-details summary{cursor:pointer;font-weight:700;color:#5c1111;margin-bottom:8px;line-height:1.45}
 .family-details[open] summary{margin-bottom:6px}
 .rel-edit-group{margin:0 0 10px;padding:10px 12px;border:1px solid #e2d6c1;border-radius:9px;background:#fffaf0}
@@ -962,9 +988,17 @@ mark.hl{background:#fff176;color:#000;padding:0 2px;border-radius:2px}
   .modal-foot-right > *{width:100%}
   .section-row{align-items:stretch}
   .section-row .btn-secondary{width:100%}
-  .tithi-edit-row{grid-template-columns:1fr 1fr}
-  .tithi-edit-row .tr-rel,.tithi-edit-row .tr-raw,.tithi-edit-row .tr-rel-custom{grid-column:1 / -1}
-  .tithi-edit-row .tr-rm{grid-column:1 / -1;justify-self:stretch;width:100%}
+  .modal-body .form-grid input,.family-groups-editor input,.family-groups-editor select{width:auto;max-width:100%}
+  .tithi-editor-section .section-row{align-items:center;flex-wrap:nowrap}
+  .tithi-editor-section .section-row .btn-secondary{width:auto;flex:0 0 auto;padding:8px 10px;font-size:.84rem;white-space:nowrap}
+  .tithi-edit-row{flex-direction:column;align-items:stretch;gap:5px;padding:8px 9px}
+  .tithi-edit-row.tithi-other-row{padding-right:38px}
+  .tithi-edit-row .tr-fixed-title{flex:0 0 auto;padding-bottom:0;font-size:.9rem}
+  .tithi-edit-row.tithi-other-row .tr-fixed-title{flex-basis:auto}
+  .tr-tithi-fields{flex:1 1 auto;width:100%;gap:6px 7px}
+  .tithi-edit-row .tr-field{flex:0 1 auto}
+  .tithi-edit-row .tr-field select,.tithi-edit-row .tr-field input{min-height:42px;padding:6px 7px}
+  .tithi-edit-row .tr-rm{width:34px;height:34px;min-width:34px;min-height:34px;font-size:.9rem}
   .special-rel-row{grid-template-columns:1fr 1fr}
   .special-rel-row .sr-rel,.special-rel-row .sr-name,.special-rel-row .sr-custom,.special-rel-row .sr-rm{grid-column:1 / -1}
   .special-rel-row .sr-rm{width:100%}
@@ -1051,8 +1085,9 @@ mark.hl{background:#fff176;color:#000;padding:0 2px;border-radius:2px}
   .yj-top-grid label{font-size:.8rem}
   .fg-edit-group{padding:9px 9px 11px;border-radius:10px}
   .fg-edit-head{gap:6px 8px;padding-bottom:7px;margin-bottom:8px}
-  .fg-gotra-field{flex:1 1 100%;justify-content:space-between}
-  .fg-gotra-input{max-width:none;min-height:42px}
+  .fg-gotra-field{flex:1 1 100%;justify-content:flex-start;gap:6px}
+  .fg-gotra-input{flex:0 1 auto;max-width:100%;min-height:42px}
+  .fg-cell{align-items:flex-start}
   .fg-rel{font-size:16px !important;min-height:42px !important;padding:6px 7px !important}
   .fg-edit-row{gap:6px}
   .fg-edit-row.has-right.has-actions{grid-template-columns:minmax(0,1fr) minmax(0,1fr) 38px}

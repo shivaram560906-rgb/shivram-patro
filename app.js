@@ -1374,6 +1374,7 @@ function createFamilyRowEl(groupId, rowData) {
       };
       const newEl = createFamilyRowEl(groupId, newRow);
       rowEl.parentNode.insertBefore(newEl, rowEl.nextSibling);
+      newEl.querySelectorAll("input, select").forEach(autoSizeFormControl);
       const nameInput = newEl.querySelector(".fg-left-name");
       if (nameInput) nameInput.focus();
     });
@@ -1481,55 +1482,292 @@ function tithiRelOptionsHtml(relVal) {
   return groups.map(group => `<optgroup label="${esc(group.label)}">${group.options.map(r => `<option value="${esc(r)}"${r === selected ? " selected" : ""}>${esc(r)}</option>`).join("")}</optgroup>`).join("");
 }
 
-function addTithiEditorRow(relVal, rawVal) {
-  const row = document.createElement("div");
-  row.className = "tithi-edit-row";
-  const parsed = P.parseTithiText(rawVal || "");
-  const mOptions = `<option value="">महिना</option>` + P.LUNAR_MONTH.map((m, i) => `<option value="${i}"${parsed.ok && parsed.lunarIdx === i ? " selected" : ""}>${m}</option>`).join("");
-  const pOptions = `<option value="">पक्ष</option><option value="S"${parsed.ok && parsed.isShukla ? " selected" : ""}>शुक्ल</option><option value="K"${parsed.ok && parsed.isShukla === false ? " selected" : ""}>कृष्ण</option>`;
-  const tList = P.TITHI.slice(0, 14).map((t, i) => [i + 1, t]).concat([[15, "पूर्णिमा"], [30, "औंसी"]]);
-  const tOptions = `<option value="">तिथि</option>` + tList.map(([no, nm]) => `<option value="${no}"${parsed.ok && parsed.dispNo === no ? " selected" : ""}>${nm}</option>`).join("");
+function tithiMonthOptionsHtml(selectedIdx) {
+  const sel = Number.isInteger(selectedIdx) && selectedIdx >= 0 ? selectedIdx : null;
+  return `<option value="">महिना</option>` + P.LUNAR_MONTH
+    .map((m, i) => `<option value="${i}"${sel === i ? " selected" : ""}>${esc(m)}</option>`)
+    .join("");
+}
 
-  const relDefault = relVal || "पिता तिथि";
-  const knownRel = allTithiRelations().includes(relDefault);
-  const relCustom = knownRel ? "" : relDefault;
+function tithiPakshaOptionsHtml(selectedP) {
+  return `<option value="">पक्ष</option>` +
+    `<option value="S"${selectedP === "S" ? " selected" : ""}>शुक्ल</option>` +
+    `<option value="K"${selectedP === "K" ? " selected" : ""}>कृष्ण</option>`;
+}
+
+function tithiDayOptionsHtml(paksha, selectedNo) {
+  let list = P.TITHI.slice(0, 14).map((t, i) => [i + 1, t]);
+  if (paksha === "S") list.push([15, "पूर्णिमा"]);
+  else if (paksha === "K") list.push([30, "औंसी"]);
+  else list.push([15, "पूर्णिमा"], [30, "औंसी"]);
+  let sel = selectedNo ? Number(selectedNo) : null;
+  if (sel === 15 && paksha === "K") sel = 30;
+  if (sel === 30 && paksha === "S") sel = 15;
+  return `<option value="">तिथि</option>` + list
+    .map(([no, nm]) => `<option value="${no}"${sel === no ? " selected" : ""}>${esc(nm)}</option>`)
+    .join("");
+}
+
+function tithiOtherRelationOptionsHtml(relVal) {
+  const groups = tithiRelationGroups();
+  const val = String(relVal || "").trim();
+  const available = allTithiRelations().filter(r => r !== "पिता तिथि" && r !== "माता तिथि");
+  let selected = "";
+  let custom = "";
+  if (val) {
+    if (val === "अन्य") selected = "अन्य";
+    else if (available.includes(val)) selected = val;
+    else { selected = "अन्य"; custom = val; }
+  }
+  const html = `<option value="">नाता छान्नुहोस्</option>` + groups.map(group => {
+    const opts = group.options.filter(o => o !== "पिता तिथि" && o !== "माता तिथि");
+    if (!opts.length) return "";
+    return `<optgroup label="${esc(group.label)}">${opts
+      .map(r => `<option value="${esc(r)}"${r === selected ? " selected" : ""}>${esc(r)}</option>`)
+      .join("")}</optgroup>`;
+  }).join("");
+  return { html, selected, custom };
+}
+
+function createTithiEditorCard(kind, title, rawVal, relVal) {
+  const row = document.createElement("div");
+  row.className = `tithi-edit-row tithi-fixed-row tithi-kind-${kind}${kind === "other" ? " tithi-other-row" : ""}`;
+  row.dataset.tithiKind = kind;
+  const raw = String(rawVal || "").trim();
+  const parsed = P.parseTithiText(raw);
+  if (raw && !parsed.ok) row.dataset.rawFallback = raw;
+  const mVal = parsed.ok && Number.isInteger(parsed.lunarIdx) ? parsed.lunarIdx : null;
+  const pVal = parsed.ok ? (parsed.isShukla ? "S" : "K") : "";
+  const tVal = parsed.ok ? parsed.dispNo : null;
+
+  let relFieldsHtml = "";
+  if (kind === "other") {
+    const relOpts = tithiOtherRelationOptionsHtml(relVal);
+    const showCustom = relOpts.selected === "अन्य" || !!relOpts.custom;
+    relFieldsHtml = `
+      <label class="tr-field tr-rel-field">
+        <span class="tr-field-label">नाता</span>
+        <select class="tr-rel" aria-label="नाता">${relOpts.html}</select>
+      </label>
+      <label class="tr-field tr-rel-custom-field"${showCustom ? "" : " hidden"}>
+        <span class="tr-field-label">नाता लेख्नुहोस्</span>
+        <input type="text" class="tr-rel-custom" value="${esc(relOpts.custom)}" placeholder="नाता लेख्नुहोस्" aria-label="अन्य नाता" autocomplete="off">
+      </label>`;
+  }
 
   row.innerHTML = `
-    <select class="tr-rel" aria-label="कसको तिथि">${tithiRelOptionsHtml(relDefault)}</select>
-    <select class="tr-m" aria-label="महिना">${mOptions}</select>
-    <select class="tr-p" aria-label="पक्ष">${pOptions}</select>
-    <select class="tr-t" aria-label="तिथि">${tOptions}</select>
-    <input type="text" class="tr-raw" value="${esc(rawVal || "")}" placeholder="वा सिधै लेख्नुहोस् (माघ कृष्ण पञ्चमी)">
-    <button type="button" class="btn-mini btn-danger tr-rm" title="हटाउनुहोस्" aria-label="यो तिथि हटाउनुहोस्">✕</button>
-    <input type="text" class="tr-rel-custom" value="${esc(relCustom)}" placeholder="सम्बन्धको नाम लेख्नुहोस् (जस्तै: भान्जा तिथि)" aria-label="अन्य सम्बन्ध"${relCustom ? "" : " hidden"}>
+    <div class="tr-fixed-title">${esc(kind === "other" ? "अन्य" : title)}</div>
+    <div class="tr-tithi-fields">
+      ${relFieldsHtml}
+      <label class="tr-field">
+        <span class="tr-field-label">महिना</span>
+        <select class="tr-m" aria-label="महिना">${tithiMonthOptionsHtml(mVal)}</select>
+      </label>
+      <label class="tr-field">
+        <span class="tr-field-label">पक्ष</span>
+        <select class="tr-p" aria-label="पक्ष">${tithiPakshaOptionsHtml(pVal)}</select>
+      </label>
+      <label class="tr-field">
+        <span class="tr-field-label">तिथि</span>
+        <select class="tr-t" aria-label="तिथि">${tithiDayOptionsHtml(pVal, tVal)}</select>
+      </label>
+      ${kind === "other" ? `<button type="button" class="btn-mini tr-rm" title="हटाउनुहोस्" aria-label="यो अन्य तिथि हटाउनुहोस्">✕</button>` : ""}
+    </div>
   `;
+
+  const pSel = row.querySelector(".tr-p");
+  const tSel = row.querySelector(".tr-t");
   const relSel = row.querySelector(".tr-rel");
+  const relCustomField = row.querySelector(".tr-rel-custom-field");
   const relCustomIn = row.querySelector(".tr-rel-custom");
+  if (pSel && tSel) {
+    pSel.addEventListener("change", () => {
+      const prev = tSel.value;
+      tSel.innerHTML = tithiDayOptionsHtml(pSel.value, prev);
+      autoSizeFormControl(tSel);
+    });
+  }
+  if (relSel && relCustomIn && relCustomField) {
+    relSel.addEventListener("change", () => {
+      const isOther = relSel.value === "अन्य";
+      relCustomField.hidden = !isOther;
+      if (isOther) relCustomIn.focus();
+      autoSizeFormControl(relSel);
+      if (!relCustomField.hidden) autoSizeFormControl(relCustomIn);
+    });
+  }
+  const rmBtn = row.querySelector(".tr-rm");
+  if (rmBtn) rmBtn.addEventListener("click", () => row.remove());
+  tithiRowsContainer.appendChild(row);
+  row.querySelectorAll("select, input").forEach(autoSizeFormControl);
+  return row;
+}
+
+function addFixedTithiEditorRow(kind, title, rawVal) {
+  return createTithiEditorCard(kind, title, rawVal, "");
+}
+
+function addOtherTithiEditorRow(label, rawVal) {
+  return createTithiEditorCard("other", "अन्य", rawVal, label);
+}
+
+function fillTithiEditor(entry) {
+  tithiRowsContainer.innerHTML = "";
+  if (!entry) {
+    addFixedTithiEditorRow("pita", "पिताको तिथि", "");
+    addFixedTithiEditorRow("mata", "माताको तिथि", "");
+    addOtherTithiEditorRow("", "");
+    return;
+  }
+  let pitaRaw = entry["पिता तिथि"] ? String(entry["पिता तिथि"]).trim() : "";
+  const mataRaw = entry["माता तिथि"] ? String(entry["माता तिथि"]).trim() : "";
+  const extras = [];
+  if (pitaRaw && /पति/.test(pitaRaw)) {
+    extras.push({ label: "पति तिथि", tithi: pitaRaw });
+    pitaRaw = "";
+  }
+  if (Array.isArray(entry["अतिरिक्त तिथिहरू"])) {
+    for (const ex of entry["अतिरिक्त तिथिहरू"]) {
+      if (!ex) continue;
+      const label = String(ex.label || "अन्य").trim() || "अन्य";
+      const tithi = String(ex.tithi || "").trim();
+      if (!label && !tithi) continue;
+      extras.push({ label, tithi });
+    }
+  }
+  addFixedTithiEditorRow("pita", "पिताको तिथि", pitaRaw);
+  addFixedTithiEditorRow("mata", "माताको तिथि", mataRaw);
+  if (!extras.length) extras.push({ label: "", tithi: "" });
+  for (const ex of extras) addOtherTithiEditorRow(ex.label, ex.tithi);
+}
+
+function tithiRawFromRow(row) {
   const mSel = row.querySelector(".tr-m");
   const pSel = row.querySelector(".tr-p");
   const tSel = row.querySelector(".tr-t");
-  const rawIn = row.querySelector(".tr-raw");
+  const m = mSel ? mSel.value : "";
+  const p = pSel ? pSel.value : "";
+  let tNo = tSel && tSel.value !== "" ? +tSel.value : null;
+  if (m === "" || !p || !tNo) return "";
+  if (p === "K" && tNo === 15) tNo = 30;
+  if (p === "S" && tNo === 30) tNo = 15;
+  const mName = P.LUNAR_MONTH[+m];
+  const pName = p === "S" ? "शुक्ल" : "कृष्ण";
+  const tName = tNo === 30 ? "औंसी" : (tNo === 15 ? "पूर्णिमा" : P.TITHI[tNo - 1]);
+  return `${mName} ${pName} ${tName}`;
+}
 
-  relSel.addEventListener("change", () => {
-    const isOther = relSel.value === "अन्य";
-    relCustomIn.hidden = !isOther;
-    if (isOther) relCustomIn.focus();
-  });
+function tithiValueFromRow(row) {
+  const built = tithiRawFromRow(row);
+  if (built) return built;
+  return row.dataset.rawFallback || "";
+}
 
-  const syncFromDropdowns = () => {
-    if (mSel.value !== "" && pSel.value !== "" && tSel.value !== "") {
-      const mName = P.LUNAR_MONTH[+mSel.value];
-      const pName = pSel.value === "S" ? "शुक्ल" : "कृष्ण";
-      const tNo = +tSel.value;
-      const tName = tNo === 30 ? "औंसी" : (tNo === 15 ? "पूर्णिमा" : P.TITHI[tNo - 1]);
-      rawIn.value = `${mName} ${pName} ${tName}`;
+function collectTithiEditorData() {
+  let pita = "";
+  let mata = "";
+  const extras = [];
+  tithiRowsContainer.querySelectorAll(".tithi-edit-row").forEach(row => {
+    const kind = row.dataset.tithiKind || "";
+    const raw = tithiValueFromRow(row);
+    if (kind === "pita") {
+      if (!pita && raw) pita = raw;
+      return;
     }
-  };
-  mSel.addEventListener("change", syncFromDropdowns);
-  pSel.addEventListener("change", syncFromDropdowns);
-  tSel.addEventListener("change", syncFromDropdowns);
-  row.querySelector(".tr-rm").addEventListener("click", () => row.remove());
-  tithiRowsContainer.appendChild(row);
+    if (kind === "mata") {
+      if (!mata && raw) mata = raw;
+      return;
+    }
+    if (kind !== "other" || !raw) return;
+    const relSel = row.querySelector(".tr-rel");
+    const customIn = row.querySelector(".tr-rel-custom");
+    let label = relSel ? relSel.value.trim() : "";
+    if (label === "अन्य" && customIn && customIn.value.trim()) label = customIn.value.trim();
+    if (!label) label = "अन्य";
+    extras.push({ label, tithi: raw });
+  });
+  return { pita, mata, extras };
+}
+
+// मोबाइल भ्युमा फारम बक्सहरू अक्षर अनुसारको चौडाइमा रिसाइज गर्ने
+let formSizeProbe = null;
+let formSizeRaf = 0;
+
+function isMobileFormView() {
+  return typeof window !== "undefined" && typeof window.matchMedia === "function"
+    && window.matchMedia("(max-width: 720px)").matches;
+}
+
+function measureFormControlText(el, text) {
+  const cs = window.getComputedStyle(el);
+  if (!formSizeProbe) {
+    formSizeProbe = document.createElement("span");
+    formSizeProbe.setAttribute("aria-hidden", "true");
+    formSizeProbe.style.cssText = "position:absolute;left:-9999px;top:-9999px;visibility:hidden;pointer-events:none;white-space:pre;padding:0;margin:0;border:0;line-height:1;";
+    (document.body || document.documentElement).appendChild(formSizeProbe);
+  }
+  formSizeProbe.style.fontFamily = cs.fontFamily;
+  formSizeProbe.style.fontSize = cs.fontSize;
+  formSizeProbe.style.fontWeight = cs.fontWeight;
+  formSizeProbe.style.fontStyle = cs.fontStyle;
+  formSizeProbe.style.letterSpacing = cs.letterSpacing;
+  formSizeProbe.textContent = String(text || "");
+  return formSizeProbe.getBoundingClientRect().width;
+}
+
+function autoSizeFormControl(el) {
+  if (!el || !el.style || !el.tagName) return;
+  const tag = el.tagName.toLowerCase();
+  if (tag !== "input" && tag !== "select") return;
+  if (tag === "input" && !["text", "search", "tel"].includes(el.type || "text")) return;
+  if (!isMobileFormView()) {
+    el.style.width = "";
+    el.style.maxWidth = "";
+    return;
+  }
+  const cs = window.getComputedStyle(el);
+  let container = el.parentElement;
+  if (el.closest(".tr-tithi-fields")) container = el.closest(".tr-tithi-fields");
+  if (!container) return;
+  let avail = container.clientWidth;
+  if (avail <= 0) return;
+  if (el.classList.contains("fg-gotra-input")) {
+    const lbl = container.querySelector(".fg-gotra-label");
+    if (lbl) avail = Math.max(72, avail - lbl.offsetWidth - 6);
+  }
+  let text = "";
+  if (tag === "select") {
+    const opt = el.options && el.selectedIndex >= 0 ? el.options[el.selectedIndex] : null;
+    text = opt ? opt.textContent : "";
+  } else {
+    text = el.value ? el.value : (el.placeholder || "");
+  }
+  const textW = measureFormControlText(el, text);
+  const padL = parseFloat(cs.paddingLeft) || 0;
+  const padR = parseFloat(cs.paddingRight) || 0;
+  const borL = parseFloat(cs.borderLeftWidth) || 0;
+  const borR = parseFloat(cs.borderRightWidth) || 0;
+  // list भएका input मा Chrome ले datalist indicator का लागि दायाँ ~२३px राख्छ
+  const hasList = tag === "input" && typeof el.hasAttribute === "function" && el.hasAttribute("list");
+  const extra = tag === "select" ? 30 : (hasList ? 28 : 14);
+  const minText = tag === "select" ? 32 : 46;
+  const want = Math.ceil(Math.max(textW, minText) + padL + padR + borL + borR + extra);
+  const w = Math.max(48, Math.min(want, avail));
+  el.style.width = `${w}px`;
+  el.style.maxWidth = "100%";
+}
+
+function resizeModalFormControls() {
+  if (!modalEl || modalEl.hidden) return;
+  modalEl.querySelectorAll("input, select").forEach(autoSizeFormControl);
+}
+
+function scheduleFormControlSizing() {
+  if (formSizeRaf) cancelAnimationFrame(formSizeRaf);
+  formSizeRaf = requestAnimationFrame(() => {
+    formSizeRaf = 0;
+    resizeModalFormControls();
+  });
 }
 
 function openYajmanModal(idx) {
@@ -1545,13 +1783,6 @@ function openYajmanModal(idx) {
     fAddress.value = e["ठेगाना"] || "";
     fillFamilyGroups(e);
     fAnya.value = e["अन्य"] || "";
-
-    if (e["पिता तिथि"]) addTithiEditorRow(/पति/.test(e["पिता तिथि"]) ? "पति तिथि" : "पिता तिथि", e["पिता तिथि"]);
-    if (e["माता तिथि"]) addTithiEditorRow("माता तिथि", e["माता तिथि"]);
-    if (Array.isArray(e["अतिरिक्त तिथिहरू"])) {
-      for (const ex of e["अतिरिक्त तिथिहरू"]) addTithiEditorRow(ex.label || "अन्य", ex.tithi || "");
-    }
-    if (!tithiRowsContainer.children.length) addTithiEditorRow("पिता तिथि", "");
     if (deleteModalBtn) deleteModalBtn.hidden = false;
   } else {
     modalTitle.textContent = "नयाँ यजमान थप्नुहोस्";
@@ -1559,9 +1790,9 @@ function openYajmanModal(idx) {
     editIndexEl.value = "-1";
     if (fAddress) fAddress.value = "";
     fillFamilyGroups(null);
-    addTithiEditorRow("पिता तिथि", "");
     if (deleteModalBtn) deleteModalBtn.hidden = true;
   }
+  fillTithiEditor(idx >= 0 && yajmanList[idx] ? yajmanList[idx] : null);
   syncAppViewport();
   modalEl.hidden = false;
   document.body.classList.add("modal-open");
@@ -1569,6 +1800,7 @@ function openYajmanModal(idx) {
   if (dialog) dialog.scrollTop = 0;
   const dialogBody = modalEl.querySelector(".modal-body");
   if (dialogBody) dialogBody.scrollTop = 0;
+  scheduleFormControlSizing();
 }
 
 function closeYajmanModal() {
@@ -1880,7 +2112,34 @@ nextBtn.addEventListener("click", () => stepPeriod(1));
 todayBtn.addEventListener("click", goToday);
 printBtn.addEventListener("click", () => window.print());
 
-addTithiRowBtn.addEventListener("click", () => addTithiEditorRow("अन्य", ""));
+addTithiRowBtn.addEventListener("click", () => {
+  const newRow = addOtherTithiEditorRow("", "");
+  const relSel = newRow && newRow.querySelector(".tr-rel");
+  if (relSel) relSel.focus();
+  if (newRow && typeof newRow.scrollIntoView === "function") {
+    newRow.scrollIntoView({ block: "nearest" });
+  }
+});
+modalEl.addEventListener("input", e => {
+  if (e.target && e.target.matches && e.target.matches("input, select")) autoSizeFormControl(e.target);
+});
+modalEl.addEventListener("change", e => {
+  if (e.target && e.target.matches && e.target.matches("input, select")) autoSizeFormControl(e.target);
+});
+window.addEventListener("resize", () => {
+  if (!modalEl || modalEl.hidden) return;
+  scheduleFormControlSizing();
+});
+if (document.fonts && typeof document.fonts.ready === "object") {
+  document.fonts.ready.then(() => {
+    if (modalEl && !modalEl.hidden) scheduleFormControlSizing();
+  });
+}
+if (document.fonts && typeof document.fonts.addEventListener === "function") {
+  document.fonts.addEventListener("loadingdone", () => {
+    if (modalEl && !modalEl.hidden) scheduleFormControlSizing();
+  });
+}
 if (fGotra1) {
   fGotra1.addEventListener("input", syncPitriGotraFromTop);
 }
@@ -1952,31 +2211,10 @@ yajmanForm.addEventListener("submit", e => {
   base["नाता सूची"] = relationRows;
   base["अन्य"] = fAnya.value.trim();
 
-  let pitaSet = false, mataSet = false;
-  const extras = [];
-  tithiRowsContainer.querySelectorAll(".tithi-edit-row").forEach(row => {
-    let rel = row.querySelector(".tr-rel").value;
-    const customRelIn = row.querySelector(".tr-rel-custom");
-    if (rel === "अन्य" && customRelIn && customRelIn.value.trim()) {
-      rel = customRelIn.value.trim();
-    }
-    const raw = row.querySelector(".tr-raw").value.trim();
-    if (!raw) return;
-    if (rel === "पिता तिथि" && !pitaSet) {
-      base["पिता तिथि"] = raw;
-      pitaSet = true;
-    } else if (rel === "माता तिथि" && !mataSet) {
-      base["माता तिथि"] = raw;
-      mataSet = true;
-    } else {
-      // पति तिथि, पत्नी तिथि, हजुरबुवा/हजुरआमा, अन्य — लेबल सहित अतिरिक्त तिथिमा राख्ने
-      // (पहिले "पति तिथि" पनि "पिता तिथि" मै पस्दा सम्बन्ध हराउने समस्या थियो)
-      extras.push({ label: rel, tithi: raw });
-    }
-  });
-  if (!pitaSet) base["पिता तिथि"] = "";
-  if (!mataSet) base["माता तिथि"] = "";
-  if (extras.length) base["अतिरिक्त तिथिहरू"] = extras;
+  const tithiData = collectTithiEditorData();
+  base["पिता तिथि"] = tithiData.pita;
+  base["माता तिथि"] = tithiData.mata;
+  if (tithiData.extras.length) base["अतिरिक्त तिथिहरू"] = tithiData.extras;
   else delete base["अतिरिक्त तिथिहरू"];
 
   if (idx >= 0) yajmanList[idx] = base;

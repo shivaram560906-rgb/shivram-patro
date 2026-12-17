@@ -10,7 +10,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+Devanagari:wght@400;600;700;800&family=Noto+Sans+Devanagari:wght@400;600;700;800&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
 <noscript><link href="https://fonts.googleapis.com/css2?family=Noto+Serif+Devanagari:wght@400;600;700;800&family=Noto+Sans+Devanagari:wght@400;600;700;800&display=swap" rel="stylesheet"></noscript>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='30' fill='%237c1919'/%3E%3Ctext x='32' y='44' font-size='36' text-anchor='middle' fill='%23ffe0b2'%3E%E0%A5%90%3C/text%3E%3C/svg%3E">
-<link rel="stylesheet" href="style.css?v=20261217b">
+<link rel="stylesheet" href="style.css?v=20261217d">
 </head>
 <body>
 <div class="container">
@@ -130,16 +130,16 @@
         <label>सम्पर्क नम्बर<input type="text" id="fMobile" placeholder="सम्पर्क नम्बर" inputmode="tel" autocomplete="off"></label>
       </div>
 
-      <div id="familyGroupsContainer" class="family-groups-editor"></div>
-      <datalist id="gotraOptions"></datalist>
-
       <div class="tithi-editor-section">
         <div class="section-row">
-          <h3>श्राद्ध / स्मृति तिथिहरू</h3>
-          <button type="button" id="addTithiRowBtn" class="btn-secondary">+ तिथि थप्नुहोस्</button>
+          <h3>श्राद्ध तिथिहरू</h3>
+          <button type="button" id="addTithiRowBtn" class="btn-secondary">+ अन्य थप्नुहोस्</button>
         </div>
-        <div id="tithiRowsContainer"></div>
+        <div id="tithiRowsContainer" class="tithi-fixed-list"></div>
       </div>
+
+      <div id="familyGroupsContainer" class="family-groups-editor"></div>
+      <datalist id="gotraOptions"></datalist>
 
       <div class="form-grid family-notes-grid">
         <label class="full-span">अन्य विवरण<input type="text" id="fAnya" placeholder="अन्य विवरण" autocomplete="off"></label>
@@ -175,10 +175,10 @@
 <input type="file" id="jsonImportInput" accept=".json,application/json" hidden>
 <input type="file" id="gotraImportInput" accept=".json,application/json" hidden>
 
-<script src="engine.js?v=20261217b"></script>
-<script src="yajman_data.js?v=20261217b"></script>
-<script src="gotra_data.js?v=20261217b"></script>
-<script src="relations.js?v=20261217b"></script>
-<script src="app.js?v=20261217b"></script>
+<script src="engine.js?v=20261217d"></script>
+<script src="yajman_data.js?v=20261217d"></script>
+<script src="gotra_data.js?v=20261217d"></script>
+<script src="relations.js?v=20261217d"></script>
+<script src="app.js?v=20261217d"></script>
 </body>
 </html>
