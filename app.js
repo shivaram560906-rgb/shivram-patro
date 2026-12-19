@@ -434,8 +434,10 @@ function renderSimpleMonth(info, today) {
 }
 
 function scrollToToday() {
+  const wraps = out.querySelectorAll(".himal-wrap, .wrap");
+  wraps.forEach(w => { w.scrollLeft = 0; });
   const todayRow = document.querySelector("tr.today");
-  if (todayRow) todayRow.scrollIntoView({ behavior: "smooth", block: "center", inline: "center" });
+  if (todayRow) todayRow.scrollIntoView({ behavior: "smooth", block: "center", inline: "start" });
 }
 
 function renderPatro() {
@@ -673,127 +675,9 @@ function renderYajmanTab() {
   updateHubBadges();
 
   const gotras = [...new Set(yajmanList.map(e => (e["गोत्र१"] || "").trim()).filter(Boolean))].sort();
-  const q = yajmanState.search.trim().toLowerCase();
   const gFilter = yajmanState.gotra;
-
-  const matchesFilter = (itemName, itemGotra, extraText) => {
-    if (gFilter !== "all" && !itemGotra.toLowerCase().includes(gFilter.toLowerCase())) return false;
-    if (!q) return true;
-    return [itemName, itemGotra, extraText || ""].join(" ").toLowerCase().includes(q);
-  };
-
-  let filteredEvents = events.filter(ev => matchesFilter(ev.name, ev.gotra, ev.rel + " " + ev.tithiLabel + " " + ev.mobile));
-  if (yajmanState.range === "30") filteredEvents = filteredEvents.filter(ev => ev.daysLeft <= 30);
-  else if (yajmanState.range === "7") filteredEvents = filteredEvents.filter(ev => ev.daysLeft <= 7);
-
-  const filteredIncomplete = incomplete.filter(inc => matchesFilter(inc.name, inc.gotra, inc.rel + " " + inc.raw));
-  const filteredEntries = yajmanList
-    .map((e, idx) => ({ e, idx }))
-    .filter(({ e }) => matchesFilter(
-      e["नाम"] || "",
-      e["गोत्र१"] || "",
-      [
-        e["पिता तिथि"], e["माता तिथि"], e["मोबाईल नम्बर"], e["अन्य"],
-        FAM && FAM.buildShraddhaNames ? FAM.buildShraddhaNames(e).map(n => n.relation + " " + n.name).join(" ") : ""
-      ].join(" ")
-    ));
-
   const within7 = events.filter(e => e.daysLeft <= 7).length;
   const within30 = events.filter(e => e.daysLeft <= 30).length;
-
-  let bodyHtml = "";
-  if (yajmanState.subtab === "notifications") {
-    const showIncompleteOnly = yajmanState.range === "incomplete";
-    if (showIncompleteOnly) {
-      bodyHtml = filteredIncomplete.length
-        ? `<div class="notif-table-wrap"><table class="yj-table">
-             <thead><tr><th>स्थिति</th><th>यजमान नाम</th><th>गोत्र</th><th>कसको लागि</th><th>लेखिएको तिथि</th><th>कारण</th><th>कार्य</th></tr></thead>
-             <tbody>${filteredIncomplete.map(inc => `<tr>
-               <td data-label="स्थिति"><span class="days-pill warn">अपूर्ण</span></td>
-               <td data-label="यजमान नाम"><strong>${esc(inc.name)}</strong></td>
-               <td data-label="गोत्र">${esc(inc.gotra || "—")}</td>
-               <td data-label="कसको लागि"><span class="rel-tag">${esc(inc.rel)}</span></td>
-               <td data-label="लेखिएको तिथि">${esc(inc.raw)}</td>
-               <td data-label="कारण">${esc(inc.reason)}</td>
-               <td data-label="कार्य"><button type="button" class="btn-mini js-edit-yj" data-idx="${inc.entryIndex}">सच्याउनुहोस्</button></td>
-             </tr>`).join("")}</tbody></table></div>`
-        : `<div class="placeholder-box">अपूर्ण तिथि भएका यजमान छैनन्।</div>`;
-    } else {
-      bodyHtml = filteredEvents.length
-        ? `<div class="notif-list">
-             ${filteredEvents.map(ev => {
-               const bs = ev.day.bs;
-               const bsDateStr = bs
-                 ? `${dig(ev.year)} ${bs.monthName} ${dig(bs.gate)}, ${P.WEEK[ev.day.wd]}`
-                 : "";
-               return `<article class="notif-card js-yj-row" data-yidx="${ev.entryIndex}" data-rel="${esc(ev.rel)}" data-raw="${esc(ev.raw)}" role="button" tabindex="0" aria-label="${esc(ev.name)} — ${esc(ev.rel)} — ${esc(ev.tithiLabel)}">
-                 <div class="notif-line notif-line-1">
-                   <div class="notif-line1-main">
-                     <strong class="notif-tithi">${esc(ev.tithiLabel)}</strong>
-                     <span class="notif-date">${esc(bsDateStr)}</span>
-                   </div>
-                   <span class="notif-days">${daysBadgeHtml(ev.daysLeft)}</span>
-                 </div>
-                 <div class="notif-line notif-line-2">
-                   <span class="notif-name">${esc(ev.name)}</span>
-                 </div>
-                 <div class="notif-line notif-line-3">
-                   <span class="notif-rel-prefix">कसको तिथि:</span>
-                   <span class="rel-tag">${esc(ev.rel)}</span>
-                 </div>
-               </article>`;
-             }).join("")}
-           </div>`
-        : `<div class="placeholder-box">छानिएको फिल्टर भित्र आगामी श्राद्ध तिथि भेटिएन।</div>`;
-    }
-  } else {
-    bodyHtml = filteredEntries.length
-      ? `<div class="yj-cards">
-           ${filteredEntries.map(({ e, idx }) => {
-             const tithis = extractEntryTithis(e);
-             const tHtml = tithis.length
-               ? tithis.map(it => {
-                   const pt = P.parseTithiText(it.raw);
-                   const up = pt.ok ? P.nextUpcomingShraddha(pt, today) : null;
-                   const rightBadge = up
-                     ? `${daysBadgeHtml(up.daysLeft)} <span class="rule-note">${dig(up.year)} ${up.day.bs.monthName} ${dig(up.day.bs.gate)}</span>`
-                     : `<span class="days-pill warn">अपूर्ण (${esc(pt.reason || "?")})</span>`;
-                   return `<div class="yj-tithi-item">
-                     <div><span class="rel-tag">${esc(it.rel)}</span> <strong>${esc(pt.ok ? pt.label : it.raw)}</strong></div>
-                     <div style="text-align:right">${rightBadge}</div>
-                   </div>`;
-                 }).join("")
-               : `<div class="rule-note">तिथि प्रविष्ट गरिएको छैन।</div>`;
-
-             const relNamesOf = rel => (FAM && FAM.getRelationNames) ? FAM.getRelationNames(e, rel).join(", ") : (e[rel] || "");
-             const anc = [
-               relNamesOf("पिता") ? `पिता: ${relNamesOf("पिता")}` : "",
-               relNamesOf("माता") ? `माता: ${relNamesOf("माता")}` : "",
-               relNamesOf("प्रपिता") ? `प्रपिता: ${relNamesOf("प्रपिता")}` : ""
-             ].filter(Boolean).join(" | ");
-
-             return `<article class="yj-card" data-yidx="${idx}">
-               <div class="yj-card-head">
-                 <div>
-                   <div class="yj-card-name">${esc(e["नाम"] || "—")}</div>
-                   <div class="yj-card-meta">${esc(e["गोत्र१"] || "गोत्र नखुलेको")}${e["गोत्र२"] ? " · मावली: " + esc(e["गोत्र२"]) : ""}${e["मोबाईल नम्बर"] ? " · 📞 " + esc(dig(e["मोबाईल नम्बर"])) : ""}</div>
-                 </div>
-               </div>
-               ${tHtml}
-               ${anc ? `<div class="rule-note">${esc(anc)}</div>` : ""}
-               ${e["अन्य"] ? `<div class="rule-note">नोट: ${esc(e["अन्य"])}</div>` : ""}
-               <div class="yj-card-foot">
-                 <span class="rule-note">कुल तिथि: ${dig(tithis.length)}</span>
-                 <div>
-                   <button type="button" class="btn-mini js-edit-yj" data-idx="${idx}">सम्पादन</button>
-                   <button type="button" class="btn-mini btn-danger js-del-yj" data-idx="${idx}">मेटाउनुहोस्</button>
-                 </div>
-               </div>
-             </article>`;
-           }).join("")}
-         </div>`
-      : `<div class="placeholder-box">खोज अनुसार यजमान भेटिएनन्।</div>`;
-  }
 
   yajmanRoot.innerHTML = `<div class="yj-wrap">
     <div class="yj-toolbar">
@@ -820,29 +704,192 @@ function renderYajmanTab() {
     </div>
 
     <div class="yj-subtabs">
-      <button type="button" class="subtab-btn${yajmanState.subtab === "notifications" ? " active" : ""}" data-subtab="notifications">🔔 आगामी तिथि सूचना क्रम (${dig(filteredEvents.length)})</button>
-      <button type="button" class="subtab-btn${yajmanState.subtab === "all" ? " active" : ""}" data-subtab="all">📋 सबै यजमान विवरण (${dig(filteredEntries.length)})</button>
+      <button type="button" class="subtab-btn${yajmanState.subtab === "notifications" ? " active" : ""}" data-subtab="notifications" id="yjSubtabNotif">🔔 आगामी तिथि सूचना क्रम (${dig(events.length)})</button>
+      <button type="button" class="subtab-btn${yajmanState.subtab === "all" ? " active" : ""}" data-subtab="all" id="yjSubtabAll">📋 सबै यजमान विवरण (${dig(yajmanList.length)})</button>
     </div>
 
-    ${bodyHtml}
+    <div id="yjListContainer"></div>
   </div>`;
 
+  const listContainer = document.getElementById("yjListContainer");
+  const subtabNotifBtn = document.getElementById("yjSubtabNotif");
+  const subtabAllBtn = document.getElementById("yjSubtabAll");
+
+  function renderYajmanBody() {
+    const q = yajmanState.search.trim().toLowerCase();
+    const curGotra = yajmanState.gotra;
+    const matchesFilter = (itemName, itemGotra, extraText) => {
+      if (curGotra !== "all" && !itemGotra.toLowerCase().includes(curGotra.toLowerCase())) return false;
+      if (!q) return true;
+      return [itemName, itemGotra, extraText || ""].join(" ").toLowerCase().includes(q);
+    };
+
+    let filteredEvents = events.filter(ev => matchesFilter(ev.name, ev.gotra, ev.rel + " " + ev.tithiLabel + " " + ev.mobile));
+    if (yajmanState.range === "30") filteredEvents = filteredEvents.filter(ev => ev.daysLeft <= 30);
+    else if (yajmanState.range === "7") filteredEvents = filteredEvents.filter(ev => ev.daysLeft <= 7);
+
+    const filteredIncomplete = incomplete.filter(inc => matchesFilter(inc.name, inc.gotra, inc.rel + " " + inc.raw));
+    const filteredEntries = yajmanList
+      .map((e, idx) => ({ e, idx }))
+      .filter(({ e }) => matchesFilter(
+        e["नाम"] || "",
+        e["गोत्र१"] || "",
+        [
+          e["पिता तिथि"], e["माता तिथि"], e["मोबाईल नम्बर"], e["अन्य"],
+          FAM && FAM.buildShraddhaNames ? FAM.buildShraddhaNames(e).map(n => n.relation + " " + n.name).join(" ") : ""
+        ].join(" ")
+      ));
+
+    if (subtabNotifBtn) subtabNotifBtn.textContent = `🔔 आगामी तिथि सूचना क्रम (${dig(filteredEvents.length)})`;
+    if (subtabAllBtn) subtabAllBtn.textContent = `📋 सबै यजमान विवरण (${dig(filteredEntries.length)})`;
+
+    let bodyHtml = "";
+    if (yajmanState.subtab === "notifications") {
+      const showIncompleteOnly = yajmanState.range === "incomplete";
+      if (showIncompleteOnly) {
+        bodyHtml = filteredIncomplete.length
+          ? `<div class="notif-table-wrap"><table class="yj-table">
+               <thead><tr><th>स्थिति</th><th>यजमान नाम</th><th>गोत्र</th><th>कसको लागि</th><th>लेखिएको तिथि</th><th>कारण</th><th>कार्य</th></tr></thead>
+               <tbody>${filteredIncomplete.map(inc => `<tr>
+                 <td data-label="स्थिति"><span class="days-pill warn">अपूर्ण</span></td>
+                 <td data-label="यजमान नाम"><strong>${esc(inc.name)}</strong></td>
+                 <td data-label="गोत्र">${esc(inc.gotra || "—")}</td>
+                 <td data-label="कसको लागि"><span class="rel-tag">${esc(inc.rel)}</span></td>
+                 <td data-label="लेखिएको तिथि">${esc(inc.raw)}</td>
+                 <td data-label="कारण">${esc(inc.reason)}</td>
+                 <td data-label="कार्य"><button type="button" class="btn-mini js-edit-yj" data-idx="${inc.entryIndex}">सच्याउनुहोस्</button></td>
+               </tr>`).join("")}</tbody></table></div>`
+          : `<div class="placeholder-box">अपूर्ण तिथि भएका यजमान छैनन्।</div>`;
+      } else {
+        bodyHtml = filteredEvents.length
+          ? `<div class="notif-list">
+               ${filteredEvents.map(ev => {
+                 const bs = ev.day.bs;
+                 const bsDateStr = bs
+                   ? `${dig(ev.year)} ${bs.monthName} ${dig(bs.gate)}, ${P.WEEK[ev.day.wd]}`
+                   : "";
+                 return `<article class="notif-card js-yj-row" data-yidx="${ev.entryIndex}" data-rel="${esc(ev.rel)}" data-raw="${esc(ev.raw)}" role="button" tabindex="0" aria-label="${esc(ev.name)} — ${esc(ev.rel)} — ${esc(ev.tithiLabel)}">
+                   <div class="notif-line notif-line-1">
+                     <div class="notif-line1-main">
+                       <strong class="notif-tithi">${esc(ev.tithiLabel)}</strong>
+                       <span class="notif-date">${esc(bsDateStr)}</span>
+                     </div>
+                     <span class="notif-days">${daysBadgeHtml(ev.daysLeft)}</span>
+                   </div>
+                   <div class="notif-line notif-line-2">
+                     <span class="notif-name">${esc(ev.name)}</span>
+                   </div>
+                   <div class="notif-line notif-line-3">
+                     <span class="notif-rel-prefix">कसको तिथि:</span>
+                     <span class="rel-tag">${esc(ev.rel)}</span>
+                   </div>
+                 </article>`;
+               }).join("")}
+             </div>`
+          : `<div class="placeholder-box">छानिएको फिल्टर भित्र आगामी श्राद्ध तिथि भेटिएन।</div>`;
+      }
+    } else {
+      bodyHtml = filteredEntries.length
+        ? `<div class="yj-cards">
+             ${filteredEntries.map(({ e, idx }) => {
+               const tithis = extractEntryTithis(e);
+               const tHtml = tithis.length
+                 ? tithis.map(it => {
+                     const pt = P.parseTithiText(it.raw);
+                     const up = pt.ok ? P.nextUpcomingShraddha(pt, today) : null;
+                     const rightBadge = up
+                       ? `${daysBadgeHtml(up.daysLeft)} <span class="rule-note">${dig(up.year)} ${up.day.bs.monthName} ${dig(up.day.bs.gate)}</span>`
+                       : `<span class="days-pill warn">अपूर्ण (${esc(pt.reason || "?")})</span>`;
+                     return `<div class="yj-tithi-item">
+                       <div><span class="rel-tag">${esc(it.rel)}</span> <strong>${esc(pt.ok ? pt.label : it.raw)}</strong></div>
+                       <div style="text-align:right">${rightBadge}</div>
+                     </div>`;
+                   }).join("")
+                 : `<div class="rule-note">तिथि प्रविष्ट गरिएको छैन।</div>`;
+
+               const relNamesOf = rel => (FAM && FAM.getRelationNames) ? FAM.getRelationNames(e, rel).join(", ") : (e[rel] || "");
+               const anc = [
+                 relNamesOf("पिता") ? `पिता: ${relNamesOf("पिता")}` : "",
+                 relNamesOf("माता") ? `माता: ${relNamesOf("माता")}` : "",
+                 relNamesOf("प्रपिता") ? `प्रपिता: ${relNamesOf("प्रपिता")}` : ""
+               ].filter(Boolean).join(" | ");
+
+               return `<article class="yj-card" data-yidx="${idx}">
+                 <div class="yj-card-head">
+                   <div>
+                     <div class="yj-card-name">${esc(e["नाम"] || "—")}</div>
+                     <div class="yj-card-meta">${esc(e["गोत्र१"] || "गोत्र नखुलेको")}${e["गोत्र२"] ? " · मावली: " + esc(e["गोत्र२"]) : ""}${e["मोबाईल नम्बर"] ? " · 📞 " + esc(dig(e["मोबाईल नम्बर"])) : ""}</div>
+                   </div>
+                 </div>
+                 ${tHtml}
+                 ${anc ? `<div class="rule-note">${esc(anc)}</div>` : ""}
+                 ${e["अन्य"] ? `<div class="rule-note">नोट: ${esc(e["अन्य"])}</div>` : ""}
+                 <div class="yj-card-foot">
+                   <span class="rule-note">कुल तिथि: ${dig(tithis.length)}</span>
+                   <div>
+                     <button type="button" class="btn-mini js-edit-yj" data-idx="${idx}">सम्पादन</button>
+                     <button type="button" class="btn-mini btn-danger js-del-yj" data-idx="${idx}">मेटाउनुहोस्</button>
+                   </div>
+                 </div>
+               </article>`;
+             }).join("")}
+           </div>`
+        : `<div class="placeholder-box">खोज अनुसार यजमान भेटिएनन्।</div>`;
+    }
+
+    listContainer.innerHTML = bodyHtml;
+  }
+
+  renderYajmanBody();
+
+  listContainer.addEventListener("click", e => {
+    const editBtn = e.target.closest(".js-edit-yj");
+    if (editBtn) { openYajmanModal(+editBtn.dataset.idx); return; }
+    const delBtn = e.target.closest(".js-del-yj");
+    if (delBtn) {
+      const idx = +delBtn.dataset.idx;
+      const name = (yajmanList[idx] && yajmanList[idx]["नाम"]) ? yajmanList[idx]["नाम"] : "यो यजमान";
+      if (!confirm(`के तपाईं "${name}" को विवरण मेटाउन चाहनुहुन्छ?`)) return;
+      yajmanList.splice(idx, 1);
+      saveYajmans();
+      renderYajmanTab();
+      return;
+    }
+    const jumpBtn = e.target.closest(".js-jump-patro");
+    if (jumpBtn) { jumpToPatroDate(+jumpBtn.dataset.year, +jumpBtn.dataset.jd); return; }
+    if (e.target.closest("button")) return;
+    const card = e.target.closest(".yj-card, .js-yj-row");
+    if (card) {
+      const isNotif = card.classList.contains("js-yj-row");
+      openYajmanDetailModal(
+        +card.dataset.yidx,
+        isNotif ? { source: "notification", rel: card.dataset.rel, raw: card.dataset.raw } : { source: "all" }
+      );
+    }
+  });
+  listContainer.addEventListener("keydown", e => {
+    if (e.key !== "Enter" && e.key !== " ") return;
+    const card = e.target.closest(".notif-card");
+    if (!card) return;
+    e.preventDefault();
+    openYajmanDetailModal(+card.dataset.yidx, { source: "notification", rel: card.dataset.rel, raw: card.dataset.raw });
+  });
+
+  let yjSearchTimer = null;
   document.getElementById("yjSearch").addEventListener("input", e => {
-    const pos = e.target.selectionStart;
     yajmanState.search = e.target.value;
-    renderYajmanTab();
-    const el = document.getElementById("yjSearch");
-    if (el) { el.focus(); el.setSelectionRange(pos, pos); }
+    clearTimeout(yjSearchTimer);
+    yjSearchTimer = setTimeout(renderYajmanBody, 120);
   });
   document.getElementById("yjGotraFilter").addEventListener("change", e => {
     yajmanState.gotra = e.target.value;
-    renderYajmanTab();
+    renderYajmanBody();
   });
   const rangeEl = document.getElementById("yjRangeFilter");
   if (rangeEl) {
     rangeEl.addEventListener("change", e => {
       yajmanState.range = e.target.value;
-      renderYajmanTab();
+      renderYajmanBody();
     });
   }
   yajmanRoot.querySelectorAll(".subtab-btn").forEach(b => {
@@ -852,79 +899,13 @@ function renderYajmanTab() {
   document.getElementById("importJsonBtn").addEventListener("click", () => jsonImportInput.click());
   document.getElementById("exportJsonBtn").addEventListener("click", exportYajmanJson);
   document.getElementById("resetYajmanBtn").addEventListener("click", () => {
+    if (!confirm("के तपाईं डिफल्ट यजमान सूची पुनः लोड गर्न चाहनुहुन्छ? हाल गरिएका परिवर्तनहरू हट्नेछन्।")) return;
     if (Array.isArray(window.INITIAL_YAJMAN_ENTRIES)) {
       yajmanList = JSON.parse(JSON.stringify(window.INITIAL_YAJMAN_ENTRIES));
       saveYajmans();
       renderYajmanTab();
     }
   });
-  yajmanRoot.querySelectorAll(".js-jump-patro").forEach(b => {
-    b.addEventListener("click", () => jumpToPatroDate(+b.dataset.year, +b.dataset.jd));
-  });
-  yajmanRoot.querySelectorAll(".js-edit-yj").forEach(b => {
-    b.addEventListener("click", () => openYajmanModal(+b.dataset.idx));
-  });
-  yajmanRoot.querySelectorAll(".js-del-yj").forEach(b => {
-    b.addEventListener("click", () => {
-      const idx = +b.dataset.idx;
-      yajmanList.splice(idx, 1);
-      saveYajmans();
-      renderYajmanTab();
-    });
-  });
-  yajmanRoot.querySelectorAll(".yj-card, .js-yj-row").forEach(el => {
-    const openFromEl = () => {
-      const isNotif = el.classList.contains("js-yj-row");
-      openYajmanDetailModal(
-        +el.dataset.yidx,
-        isNotif ? { source: "notification", rel: el.dataset.rel, raw: el.dataset.raw } : { source: "all" }
-      );
-    };
-    el.addEventListener("click", e => {
-      if (e.target.closest("button")) return;
-      openFromEl();
-    });
-    if (el.classList.contains("notif-card")) {
-      el.addEventListener("keydown", e => {
-        if (e.key === "Enter" || e.key === " ") {
-          e.preventDefault();
-          openFromEl();
-        }
-      });
-    }
-  });
-  if (yajmanState.subtab === "notifications") fitNotifCardLines();
-}
-
-// सूचना कार्डको पहिलो लाइन (तिथि + मिति/बार + बाँकी दिन) सधैं एउटै लाइनमा अटाउने
-function fitNotifCardLines() {
-  if (!yajmanRoot) return;
-  yajmanRoot.querySelectorAll(".notif-card").forEach(card => {
-    const main = card.querySelector(".notif-line1-main");
-    const tithi = card.querySelector(".notif-tithi");
-    const date = card.querySelector(".notif-date");
-    if (!main || !tithi || !date) return;
-    tithi.style.fontSize = "";
-    date.style.fontSize = "";
-    const avail = main.clientWidth;
-    const needed = main.scrollWidth;
-    if (avail > 0 && needed > avail + 0.5) {
-      const scale = Math.max(0.62, (avail / needed) * 0.985);
-      const tSize = parseFloat(getComputedStyle(tithi).fontSize);
-      const dSize = parseFloat(getComputedStyle(date).fontSize);
-      tithi.style.fontSize = (tSize * scale).toFixed(2) + "px";
-      date.style.fontSize = (dSize * scale).toFixed(2) + "px";
-    }
-  });
-}
-
-let notifFitTimer = null;
-window.addEventListener("resize", () => {
-  clearTimeout(notifFitTimer);
-  notifFitTimer = setTimeout(fitNotifCardLines, 120);
-});
-if (document.fonts && document.fonts.ready) {
-  document.fonts.ready.then(() => fitNotifCardLines());
 }
 
 let activeDetailIdx = -1;
@@ -1234,6 +1215,7 @@ function openYajmanDetailModal(idx, opts) {
       <div class="detail-hero-line detail-hero-id">
         <h2 class="detail-name">${esc(view.name)}</h2>
         ${view.gotra ? `<span class="detail-gotra">${esc(view.gotra)}</span>` : ""}
+        ${view.matriGotra && view.matriGotra !== view.gotra ? `<span class="detail-gotra detail-gotra-matri">मावली: ${esc(view.matriGotra)}</span>` : ""}
       </div>
       ${heroContactHtml ? `<div class="detail-hero-line detail-hero-contact">${heroContactHtml}</div>` : ""}
     </header>
@@ -1385,7 +1367,6 @@ function syncFamilyRowSpouseBox(groupId, rowEl) {
     else rowEl.appendChild(rightCell);
     rowEl.classList.remove("no-right");
     rowEl.classList.add("has-right");
-    rightCell.querySelectorAll("input, select").forEach(autoSizeFormControl);
   } else if (!needs && rightCell) {
     rightCell.remove();
     rightCell = null;
@@ -1397,11 +1378,7 @@ function syncFamilyRowSpouseBox(groupId, rowEl) {
     const ph = familyRowLeftPlaceholder(rel);
     if (ph) leftNameIn.setAttribute("placeholder", ph);
     else leftNameIn.removeAttribute("placeholder");
-    autoSizeFormControl(leftNameIn);
   }
-  if (rightCell) rightCell.querySelectorAll("input, select").forEach(autoSizeFormControl);
-  autoSizeFormControl(leftSel);
-  scheduleFormControlSizing();
 }
 
 function createFamilyRowEl(groupId, rowData) {
@@ -1452,7 +1429,6 @@ function createFamilyRowEl(groupId, rowData) {
       };
       const newEl = createFamilyRowEl(groupId, newRow);
       rowEl.parentNode.insertBefore(newEl, rowEl.nextSibling);
-      newEl.querySelectorAll("input, select").forEach(autoSizeFormControl);
       const nameInput = newEl.querySelector(".fg-left-name");
       if (nameInput) nameInput.focus();
     });
@@ -1466,13 +1442,24 @@ function renderFamilyGroupsEditor(groups) {
   if (!familyGroupsContainer) return;
   familyGroupsContainer.innerHTML = "";
   for (const g of (groups || [])) {
+    const filledCount = (g.rows || []).reduce((sum, r) => {
+      const hasL = r && r.left && String(r.left.name || "").trim() !== "";
+      const hasR = r && r.right && String(r.right.name || "").trim() !== "";
+      return sum + (hasL ? 1 : 0) + (hasR ? 1 : 0);
+    }, 0);
+    const hasGotra = String(g.gotra || "").trim() !== "";
+    const startExpanded = g.id === "pitri" || g.id === "matri" || filledCount > 0 || hasGotra;
+
     const groupEl = document.createElement("section");
-    groupEl.className = "fg-edit-group";
+    groupEl.className = "fg-edit-group" + (startExpanded ? "" : " is-collapsed");
     groupEl.dataset.groupId = g.id;
-    const title = g.title ? ` aria-label="${esc(g.title)}"` : "";
     groupEl.innerHTML = `
       <div class="fg-edit-head">
-        <span class="fg-edit-title">${esc(g.title || "पारिवारिक समूह")}</span>
+        <button type="button" class="fg-toggle-btn" aria-expanded="${startExpanded ? "true" : "false"}">
+          <span class="fg-toggle-caret" aria-hidden="true">${startExpanded ? "▾" : "▸"}</span>
+          <span class="fg-edit-title">${esc(g.title || "पारिवारिक समूह")}</span>
+          <span class="fg-count-pill">${dig(filledCount)}</span>
+        </button>
         <label class="fg-gotra-field">
           <span class="fg-gotra-label">गोत्र</span>
           <input type="text" class="fg-gotra-input" list="gotraOptions" value="${esc(g.gotra || "")}" autocomplete="off">
@@ -1481,6 +1468,15 @@ function renderFamilyGroupsEditor(groups) {
       <div class="fg-edit-rows"></div>
     `;
     groupEl.setAttribute("aria-label", g.title || "पारिवारिक समूह");
+    const toggleBtn = groupEl.querySelector(".fg-toggle-btn");
+    const caretEl = groupEl.querySelector(".fg-toggle-caret");
+    if (toggleBtn) {
+      toggleBtn.addEventListener("click", () => {
+        const collapsed = groupEl.classList.toggle("is-collapsed");
+        toggleBtn.setAttribute("aria-expanded", collapsed ? "false" : "true");
+        if (caretEl) caretEl.textContent = collapsed ? "▸" : "▾";
+      });
+    }
     const rowsWrap = groupEl.querySelector(".fg-edit-rows");
     for (const r of (g.rows || [])) {
       rowsElAppend(rowsWrap, createFamilyRowEl(g.id, r));
@@ -1662,7 +1658,6 @@ function createTithiEditorCard(kind, title, rawVal, relVal) {
     pSel.addEventListener("change", () => {
       const prev = tSel.value;
       tSel.innerHTML = tithiDayOptionsHtml(pSel.value, prev);
-      autoSizeFormControl(tSel);
     });
   }
   if (relSel && relCustomIn && relCustomField) {
@@ -1670,14 +1665,11 @@ function createTithiEditorCard(kind, title, rawVal, relVal) {
       const isOther = relSel.value === "अन्य";
       relCustomField.hidden = !isOther;
       if (isOther) relCustomIn.focus();
-      autoSizeFormControl(relSel);
-      if (!relCustomField.hidden) autoSizeFormControl(relCustomIn);
     });
   }
   const rmBtn = row.querySelector(".tr-rm");
   if (rmBtn) rmBtn.addEventListener("click", () => row.remove());
   tithiRowsContainer.appendChild(row);
-  row.querySelectorAll("select, input").forEach(autoSizeFormControl);
   return row;
 }
 
@@ -1771,86 +1763,6 @@ function collectTithiEditorData() {
   return { pita, mata, extras };
 }
 
-// मोबाइल भ्युमा फारम बक्सहरू अक्षर अनुसारको चौडाइमा रिसाइज गर्ने
-let formSizeProbe = null;
-let formSizeRaf = 0;
-
-function isMobileFormView() {
-  return typeof window !== "undefined" && typeof window.matchMedia === "function"
-    && window.matchMedia("(max-width: 720px)").matches;
-}
-
-function measureFormControlText(el, text) {
-  const cs = window.getComputedStyle(el);
-  if (!formSizeProbe) {
-    formSizeProbe = document.createElement("span");
-    formSizeProbe.setAttribute("aria-hidden", "true");
-    formSizeProbe.style.cssText = "position:absolute;left:-9999px;top:-9999px;visibility:hidden;pointer-events:none;white-space:pre;padding:0;margin:0;border:0;line-height:1;";
-    (document.body || document.documentElement).appendChild(formSizeProbe);
-  }
-  formSizeProbe.style.fontFamily = cs.fontFamily;
-  formSizeProbe.style.fontSize = cs.fontSize;
-  formSizeProbe.style.fontWeight = cs.fontWeight;
-  formSizeProbe.style.fontStyle = cs.fontStyle;
-  formSizeProbe.style.letterSpacing = cs.letterSpacing;
-  formSizeProbe.textContent = String(text || "");
-  return formSizeProbe.getBoundingClientRect().width;
-}
-
-function autoSizeFormControl(el) {
-  if (!el || !el.style || !el.tagName) return;
-  const tag = el.tagName.toLowerCase();
-  if (tag !== "input" && tag !== "select") return;
-  if (tag === "input" && !["text", "search", "tel"].includes(el.type || "text")) return;
-  if (!isMobileFormView()) {
-    el.style.width = "";
-    el.style.maxWidth = "";
-    return;
-  }
-  const cs = window.getComputedStyle(el);
-  let container = el.parentElement;
-  if (el.closest(".tr-tithi-fields")) container = el.closest(".tr-tithi-fields");
-  if (!container) return;
-  let avail = container.clientWidth;
-  if (avail <= 0) return;
-  if (el.classList.contains("fg-gotra-input")) {
-    const lbl = container.querySelector(".fg-gotra-label");
-    if (lbl) avail = Math.max(72, avail - lbl.offsetWidth - 6);
-  }
-  let text = "";
-  if (tag === "select") {
-    const opt = el.options && el.selectedIndex >= 0 ? el.options[el.selectedIndex] : null;
-    text = opt ? opt.textContent : "";
-  } else {
-    text = el.value ? el.value : (el.placeholder || "");
-  }
-  const textW = measureFormControlText(el, text);
-  const padL = parseFloat(cs.paddingLeft) || 0;
-  const padR = parseFloat(cs.paddingRight) || 0;
-  const borL = parseFloat(cs.borderLeftWidth) || 0;
-  const borR = parseFloat(cs.borderRightWidth) || 0;
-  // list भएका input मा Chrome ले datalist indicator का लागि दायाँ ~२३px राख्छ
-  const hasList = tag === "input" && typeof el.hasAttribute === "function" && el.hasAttribute("list");
-  const extra = tag === "select" ? 30 : (hasList ? 28 : 14);
-  const minText = tag === "select" ? 32 : 46;
-  const want = Math.ceil(Math.max(textW, minText) + padL + padR + borL + borR + extra);
-  const w = Math.max(48, Math.min(want, avail));
-  el.style.width = `${w}px`;
-  el.style.maxWidth = "100%";
-}
-
-function resizeModalFormControls() {
-  if (!modalEl || modalEl.hidden) return;
-  modalEl.querySelectorAll("input, select").forEach(autoSizeFormControl);
-}
-
-function scheduleFormControlSizing() {
-  if (formSizeRaf) cancelAnimationFrame(formSizeRaf);
-  formSizeRaf = requestAnimationFrame(() => {
-    formSizeRaf = 0;
-    resizeModalFormControls();
-  });
-}
 
 function openYajmanModal(idx) {
   editIndexEl.value = String(idx);
@@ -1882,7 +1794,6 @@ function openYajmanModal(idx) {
   if (dialog) dialog.scrollTop = 0;
   const dialogBody = modalEl.querySelector(".modal-body");
   if (dialogBody) dialogBody.scrollTop = 0;
-  scheduleFormControlSizing();
 }
 
 function closeYajmanModal() {
@@ -1957,26 +1868,10 @@ function countYajmansForGotra(gotraName) {
 
 function renderGotrawaliTab() {
   updateHubBadges();
-  const qG = gotraState.searchGotra.trim().toLowerCase();
-  const qT = gotraState.searchThar.trim().toLowerCase();
-
-  const filtered = gotraList
-    .map((item, idx) => ({ item, idx }))
-    .filter(({ item }) => {
-      const g = (item["गोत्र"] || "").toLowerCase();
-      const t = (item["थर"] || "").toLowerCase();
-      return (!qG || g.includes(qG)) && (!qT || t.includes(qT));
-    });
 
   const isEditing = gotraState.editIdx >= 0;
 
   gotrawaliRoot.innerHTML = `<div class="yj-wrap">
-    <div class="yj-stats">
-      <div class="yj-stat"><div class="num">${dig(gotraList.length)}</div><div class="lbl">कुल गोत्र</div></div>
-      <div class="yj-stat"><div class="num">${dig(filtered.length)}</div><div class="lbl">देखिएको सूची</div></div>
-      <div class="yj-stat"><div class="num">${dig(yajmanList.length)}</div><div class="lbl">जम्मा यजमान</div></div>
-    </div>
-
     <form id="gotraForm" class="gotra-form-card">
       <div class="gotra-form-grid">
         <label>गोत्र:
@@ -1986,7 +1881,7 @@ function renderGotrawaliTab() {
           <input type="text" id="gInputThar" value="${esc(gotraState.inputThar)}" placeholder="थर (उदा: जोशी, सेढाई, शौनक)">
         </label>
       </div>
-      <div style="display:flex;gap:8px">
+      <div class="gotra-form-actions">
         <button type="submit" class="btn-save-green">${isEditing ? "अपडेट गर्नुहोस्" : "सेभ गर्नुहोस्"}</button>
         ${isEditing ? `<button type="button" id="gCancelEditBtn" class="btn-ghost">रद्द गर्नुहोस्</button>` : ""}
       </div>
@@ -1999,12 +1894,14 @@ function renderGotrawaliTab() {
       <label>थर खोज्नुहोस्:
         <input type="search" id="gSearchThar" value="${esc(gotraState.searchThar)}" placeholder="थर खोज्नुहोस्">
       </label>
-      <div style="display:flex;gap:6px;flex-wrap:wrap">
+      <div class="gotra-io-actions">
         <button type="button" id="gImportBtn" class="btn-secondary">JSON आयात</button>
         <button type="button" id="gExportBtn" class="btn-ghost">JSON निर्यात</button>
         <button type="button" id="gResetBtn" class="btn-ghost">डिफल्ट लोड</button>
       </div>
     </div>
+
+    <div id="gotraCountMeta" class="rule-note" style="margin-bottom:8px"></div>
 
     <div class="notif-table-wrap">
       <table class="yj-table">
@@ -2017,36 +1914,52 @@ function renderGotrawaliTab() {
             <th style="width:165px">कार्य</th>
           </tr>
         </thead>
-        <tbody>
-          ${filtered.length
-            ? filtered.map(({ item, idx }, rowNo) => {
-                const yCount = countYajmansForGotra(item["गोत्र"] || "");
-                const firstToken = (item["गोत्र"] || "").split(/[,/]/)[0].trim();
-                const isSel = idx === gotraState.selectedIdx;
-                return `<tr data-gidx="${idx}" class="js-gotra-row${isSel ? " selected-row" : ""}">
-                  <td data-label="क्र.सं.">${dig(rowNo + 1)}</td>
-                  <td data-label="गोत्र"><strong>${highlightText(item["गोत्र"] || "", gotraState.searchGotra)}</strong></td>
-                  <td data-label="थर">${highlightText(item["थर"] || "", gotraState.searchThar)}</td>
-                  <td data-label="यजमान">${yCount > 0
-                    ? `<button type="button" class="thar-chip-link js-gotra-yajman" data-gotra="${esc(firstToken)}">${dig(yCount)} यजमान</button>`
-                    : `<span class="rule-note">०</span>`}
-                  </td>
-                  <td data-label="कार्य">
-                    <button type="button" class="btn-mini js-g-edit" data-idx="${idx}">सम्पादन</button>
-                    <button type="button" class="btn-mini btn-danger js-g-del" data-idx="${idx}">हटाउनुहोस्</button>
-                  </td>
-                </tr>`;
-              }).join("")
-            : `<tr><td colspan="5" style="text-align:center;padding:18px">खोज अनुसार गोत्र वा थर भेटिएन।</td></tr>`}
-        </tbody>
+        <tbody id="gotraTableBody"></tbody>
       </table>
     </div>
-
-    <div class="gotra-bottom-actions">
-      <button type="button" id="gBottomEditBtn" class="btn-edit-amber"${gotraState.selectedIdx < 0 ? " disabled" : ""}>सम्पादन</button>
-      <button type="button" id="gBottomDelBtn" class="btn-del-red"${gotraState.selectedIdx < 0 ? " disabled" : ""}>हटाउनुहोस्</button>
-    </div>
   </div>`;
+
+  const tbodyEl = document.getElementById("gotraTableBody");
+  const countMetaEl = document.getElementById("gotraCountMeta");
+
+  function renderGotraRows() {
+    const curG = gotraState.searchGotra.trim().toLowerCase();
+    const curT = gotraState.searchThar.trim().toLowerCase();
+    const filtered = gotraList
+      .map((item, idx) => ({ item, idx }))
+      .filter(({ item }) => {
+        const g = (item["गोत्र"] || "").toLowerCase();
+        const t = (item["थर"] || "").toLowerCase();
+        return (!curG || g.includes(curG)) && (!curT || t.includes(curT));
+      });
+
+    if (countMetaEl) {
+      countMetaEl.textContent = `कुल गोत्र: ${dig(gotraList.length)} · देखिएको सूची: ${dig(filtered.length)} · जम्मा यजमान: ${dig(yajmanList.length)}`;
+    }
+
+    tbodyEl.innerHTML = filtered.length
+      ? filtered.map(({ item, idx }, rowNo) => {
+          const yCount = countYajmansForGotra(item["गोत्र"] || "");
+          const firstToken = (item["गोत्र"] || "").split(/[,/]/)[0].trim();
+          const isSel = idx === gotraState.selectedIdx;
+          return `<tr data-gidx="${idx}" class="js-gotra-row${isSel ? " selected-row" : ""}">
+            <td data-label="क्र.सं.">${dig(rowNo + 1)}</td>
+            <td data-label="गोत्र"><strong>${highlightText(item["गोत्र"] || "", gotraState.searchGotra)}</strong></td>
+            <td data-label="थर">${highlightText(item["थर"] || "", gotraState.searchThar)}</td>
+            <td data-label="यजमान">${yCount > 0
+              ? `<button type="button" class="thar-chip-link js-gotra-yajman" data-gotra="${esc(firstToken)}">${dig(yCount)} यजमान</button>`
+              : `<span class="rule-note">०</span>`}
+            </td>
+            <td data-label="कार्य">
+              <button type="button" class="btn-mini js-g-edit" data-idx="${idx}">सम्पादन</button>
+              <button type="button" class="btn-mini btn-danger js-g-del" data-idx="${idx}">हटाउनुहोस्</button>
+            </td>
+          </tr>`;
+        }).join("")
+      : `<tr><td colspan="5" style="text-align:center;padding:18px">खोज अनुसार गोत्र वा थर भेटिएन।</td></tr>`;
+  }
+
+  renderGotraRows();
 
   const gInG = document.getElementById("gInputGotra");
   const gInT = document.getElementById("gInputThar");
@@ -2080,19 +1993,18 @@ function renderGotrawaliTab() {
     });
   }
 
+  let gSearchTimer = null;
+  const onGotraSearch = () => {
+    clearTimeout(gSearchTimer);
+    gSearchTimer = setTimeout(renderGotraRows, 120);
+  };
   document.getElementById("gSearchGotra").addEventListener("input", e => {
-    const pos = e.target.selectionStart;
     gotraState.searchGotra = e.target.value;
-    renderGotrawaliTab();
-    const el = document.getElementById("gSearchGotra");
-    if (el) { el.focus(); el.setSelectionRange(pos, pos); }
+    onGotraSearch();
   });
   document.getElementById("gSearchThar").addEventListener("input", e => {
-    const pos = e.target.selectionStart;
     gotraState.searchThar = e.target.value;
-    renderGotrawaliTab();
-    const el = document.getElementById("gSearchThar");
-    if (el) { el.focus(); el.setSelectionRange(pos, pos); }
+    onGotraSearch();
   });
 
   document.getElementById("gImportBtn").addEventListener("click", () => gotraImportInput.click());
@@ -2106,6 +2018,7 @@ function renderGotrawaliTab() {
     URL.revokeObjectURL(a.href);
   });
   document.getElementById("gResetBtn").addEventListener("click", () => {
+    if (!confirm("के तपाईं डिफल्ट गोत्रावली पुनः लोड गर्न चाहनुहुन्छ? हाल गरिएका परिवर्तनहरू हट्नेछन्।")) return;
     if (Array.isArray(window.INITIAL_GOTRA_ENTRIES)) {
       gotraList = JSON.parse(JSON.stringify(window.INITIAL_GOTRA_ENTRIES));
       gotraState.selectedIdx = -1;
@@ -2127,6 +2040,8 @@ function renderGotrawaliTab() {
   };
   const deleteGotra = idx => {
     if (!gotraList[idx]) return;
+    const gName = gotraList[idx]["गोत्र"] || "यो गोत्र";
+    if (!confirm(`के तपाईं "${gName}" लाई गोत्रावलीबाट हटाउन चाहनुहुन्छ?`)) return;
     gotraList.splice(idx, 1);
     if (gotraState.selectedIdx === idx) gotraState.selectedIdx = -1;
     if (gotraState.editIdx === idx) { gotraState.editIdx = -1; gotraState.inputGotra = ""; gotraState.inputThar = ""; }
@@ -2134,32 +2049,273 @@ function renderGotrawaliTab() {
     renderGotrawaliTab();
   };
 
-  gotrawaliRoot.querySelectorAll(".js-gotra-row").forEach(tr => {
-    tr.addEventListener("click", e => {
-      if (e.target.closest("button")) return;
-      gotraState.selectedIdx = +tr.dataset.gidx;
-      renderGotrawaliTab();
-    });
-  });
-  gotrawaliRoot.querySelectorAll(".js-g-edit").forEach(b => b.addEventListener("click", () => startEditGotra(+b.dataset.idx)));
-  gotrawaliRoot.querySelectorAll(".js-g-del").forEach(b => b.addEventListener("click", () => deleteGotra(+b.dataset.idx)));
-  document.getElementById("gBottomEditBtn").addEventListener("click", () => startEditGotra(gotraState.selectedIdx));
-  document.getElementById("gBottomDelBtn").addEventListener("click", () => deleteGotra(gotraState.selectedIdx));
-  gotrawaliRoot.querySelectorAll(".js-gotra-yajman").forEach(b => {
-    b.addEventListener("click", () => {
+  tbodyEl.addEventListener("click", e => {
+    const editBtn = e.target.closest(".js-g-edit");
+    if (editBtn) { startEditGotra(+editBtn.dataset.idx); return; }
+    const delBtn = e.target.closest(".js-g-del");
+    if (delBtn) { deleteGotra(+delBtn.dataset.idx); return; }
+    const yBtn = e.target.closest(".js-gotra-yajman");
+    if (yBtn) {
       yajmanState.subtab = "all";
-      yajmanState.gotra = b.dataset.gotra;
+      yajmanState.gotra = yBtn.dataset.gotra;
       switchTab("yajman");
-    });
+      return;
+    }
+    if (e.target.closest("button")) return;
+    const tr = e.target.closest(".js-gotra-row");
+    if (!tr) return;
+    gotraState.selectedIdx = +tr.dataset.gidx;
+    tbodyEl.querySelectorAll(".js-gotra-row.selected-row").forEach(r => r.classList.remove("selected-row"));
+    tr.classList.add("selected-row");
   });
 }
 
 // ================== ४. कर्मकाण्ड खण्ड ==================
+const SRADDHA_PAGE_KEY = "patro_sraddha_page_v1";
+let sraddhaBookPages = null;
+let sraddhaBookMode = "single"; // "single" | "scroll"
+let sraddhaBookIndex = (() => {
+  try {
+    const v = parseInt(localStorage.getItem(SRADDHA_PAGE_KEY) || "0", 10);
+    return Number.isFinite(v) && v >= 0 ? v : 0;
+  } catch (_) { return 0; }
+})();
+
+async function fetchSraddhaBookPages() {
+  if (Array.isArray(sraddhaBookPages)) return sraddhaBookPages;
+  const res = await fetch("/api/sraddha-book");
+  if (!res.ok) throw new Error("किताब लोड हुन सकेन");
+  const data = await res.json();
+  sraddhaBookPages = Array.isArray(data.pages) ? data.pages : [];
+  return sraddhaBookPages;
+}
+
+function closeSraddhaBook() {
+  const el = document.getElementById("sraddhaBookModal");
+  if (el) el.hidden = true;
+  document.body.classList.remove("modal-open");
+}
+
+async function openSraddhaBook() {
+  let modal = document.getElementById("sraddhaBookModal");
+  if (!modal) {
+    modal = document.createElement("div");
+    modal.id = "sraddhaBookModal";
+    modal.className = "modal-backdrop detail-backdrop";
+    modal.hidden = true;
+    modal.innerHTML = `
+      <div class="detail-sheet sraddha-book-sheet" role="dialog" aria-modal="true" aria-label="सराद किताब">
+        <div class="detail-topbar sraddha-book-topbar">
+          <button type="button" id="closeSraddhaBookBtn" class="btn-ghost detail-back-btn">← फिर्ता</button>
+          <strong class="sraddha-book-title">📖 सराद किताब</strong>
+          <div class="sraddha-book-controls">
+            <button type="button" id="sbPrevBtn" class="btn-ghost">◀ अघिल्लो</button>
+            <select id="sbPageSelect" class="sraddha-page-select" aria-label="पृष्ठ छान्नुहोस्"></select>
+            <button type="button" id="sbNextBtn" class="btn-ghost">अर्को ▶</button>
+            <button type="button" id="sbModeBtn" class="btn-edit-amber">सबै पृष्ठ</button>
+          </div>
+        </div>
+        <div id="sraddhaBookBody" class="sraddha-book-body"></div>
+      </div>`;
+    document.body.appendChild(modal);
+
+    document.getElementById("closeSraddhaBookBtn").addEventListener("click", closeSraddhaBook);
+    modal.addEventListener("click", e => { if (e.target === modal) closeSraddhaBook(); });
+    document.addEventListener("keydown", e => {
+      if (modal.hidden) return;
+      if (e.key === "Escape") closeSraddhaBook();
+      else if (sraddhaBookMode === "single" && e.key === "ArrowLeft") stepSraddhaPage(-1);
+      else if (sraddhaBookMode === "single" && e.key === "ArrowRight") stepSraddhaPage(1);
+    });
+    document.getElementById("sbPrevBtn").addEventListener("click", () => stepSraddhaPage(-1));
+    document.getElementById("sbNextBtn").addEventListener("click", () => stepSraddhaPage(1));
+    document.getElementById("sbPageSelect").addEventListener("change", e => {
+      sraddhaBookIndex = Math.max(0, parseInt(e.target.value, 10) || 0);
+      renderSraddhaBookView();
+    });
+    document.getElementById("sbModeBtn").addEventListener("click", () => {
+      sraddhaBookMode = sraddhaBookMode === "single" ? "scroll" : "single";
+      renderSraddhaBookView();
+    });
+  }
+
+  modal.hidden = false;
+  document.body.classList.add("modal-open");
+  const bodyEl = document.getElementById("sraddhaBookBody");
+  bodyEl.innerHTML = `<div class="placeholder-box">सराद किताब लोड हुँदैछ...</div>`;
+
+  try {
+    const pages = await fetchSraddhaBookPages();
+    if (!pages.length) {
+      bodyEl.innerHTML = `<div class="placeholder-box">सराद किताबका पृष्ठहरू भेटिएनन्।</div>`;
+      return;
+    }
+    if (sraddhaBookIndex >= pages.length) sraddhaBookIndex = 0;
+    const sel = document.getElementById("sbPageSelect");
+    sel.innerHTML = pages.map((_, i) => `<option value="${i}">पृष्ठ ${dig(i + 1)} / ${dig(pages.length)}</option>`).join("");
+    renderSraddhaBookView();
+  } catch (err) {
+    bodyEl.innerHTML = `<div class="placeholder-box">सराद किताब खोल्न सकिएन: ${esc(err && err.message ? err.message : "Error")}</div>`;
+  }
+}
+
+function stepSraddhaPage(delta) {
+  if (!Array.isArray(sraddhaBookPages) || !sraddhaBookPages.length) return;
+  const nxt = sraddhaBookIndex + delta;
+  if (nxt < 0 || nxt >= sraddhaBookPages.length) return;
+  sraddhaBookIndex = nxt;
+  renderSraddhaBookView();
+}
+
+function renderSraddhaBookView() {
+  const pages = sraddhaBookPages || [];
+  const bodyEl = document.getElementById("sraddhaBookBody");
+  const sel = document.getElementById("sbPageSelect");
+  const prevBtn = document.getElementById("sbPrevBtn");
+  const nextBtn = document.getElementById("sbNextBtn");
+  const modeBtn = document.getElementById("sbModeBtn");
+  const sheet = document.querySelector(".sraddha-book-sheet");
+  if (!bodyEl || !pages.length) return;
+
+  try { localStorage.setItem(SRADDHA_PAGE_KEY, String(sraddhaBookIndex)); } catch (_) {}
+
+  if (sel) sel.value = String(sraddhaBookIndex);
+  if (prevBtn) prevBtn.disabled = sraddhaBookMode !== "single" || sraddhaBookIndex <= 0;
+  if (nextBtn) nextBtn.disabled = sraddhaBookMode !== "single" || sraddhaBookIndex >= pages.length - 1;
+  if (modeBtn) modeBtn.textContent = sraddhaBookMode === "single" ? "सबै पृष्ठ" : "एक-एक पृष्ठ";
+
+  if (sraddhaBookMode === "single") {
+    const src = pages[sraddhaBookIndex];
+    bodyEl.innerHTML = `
+      <div class="sraddha-single-wrap">
+        <div class="sraddha-page-badge">पृष्ठ ${dig(sraddhaBookIndex + 1)} / ${dig(pages.length)}</div>
+        <img class="sraddha-page-img" src="${src}" alt="सराद किताब पृष्ठ ${dig(sraddhaBookIndex + 1)}">
+      </div>`;
+    if (sheet) sheet.scrollTop = 0;
+    // अर्को पृष्ठ पृष्ठभूमिमा प्रि-लोड गर्ने
+    if (sraddhaBookIndex + 1 < pages.length) {
+      const preload = new Image();
+      preload.src = pages[sraddhaBookIndex + 1];
+    }
+  } else {
+    bodyEl.innerHTML = `
+      <div class="sraddha-scroll-list">
+        ${pages.map((src, i) => `
+          <figure class="sraddha-scroll-item" id="sraddhaPage_${i}">
+            <figcaption class="sraddha-page-badge">पृष्ठ ${dig(i + 1)} / ${dig(pages.length)}</figcaption>
+            <img class="sraddha-page-img" src="${src}" loading="lazy" alt="सराद किताब पृष्ठ ${dig(i + 1)}">
+          </figure>`).join("")}
+      </div>`;
+    const target = document.getElementById(`sraddhaPage_${sraddhaBookIndex}`);
+    if (target) target.scrollIntoView({ block: "start" });
+  }
+}
+
+let pdfBooksCache = null;
+
+async function fetchPdfBooks() {
+  if (Array.isArray(pdfBooksCache)) return pdfBooksCache;
+  const res = await fetch("/api/books");
+  if (!res.ok) throw new Error("पुस्तक सूची लोड हुन सकेन");
+  const data = await res.json();
+  pdfBooksCache = Array.isArray(data.books) ? data.books : [];
+  return pdfBooksCache;
+}
+
+function fmtMb(bytes) {
+  if (!bytes || bytes <= 0) return "";
+  const mb = (bytes / (1024 * 1024)).toFixed(1);
+  return `${dig(mb)} MB`;
+}
+
+function closePdfBookModal() {
+  const modal = document.getElementById("pdfBookModal");
+  if (modal) {
+    modal.hidden = true;
+    const frame = modal.querySelector("#pdfViewerFrame");
+    if (frame) frame.src = "about:blank";
+  }
+  document.body.classList.remove("modal-open");
+}
+
+function openPdfBookModal(book) {
+  if (!book || !book.url) return;
+  let modal = document.getElementById("pdfBookModal");
+  if (!modal) {
+    modal = document.createElement("div");
+    modal.id = "pdfBookModal";
+    modal.className = "modal-backdrop detail-backdrop";
+    modal.hidden = true;
+    modal.innerHTML = `
+      <div class="detail-sheet pdf-book-sheet" role="dialog" aria-modal="true" aria-label="PDF पुस्तक">
+        <div class="detail-topbar pdf-book-topbar">
+          <button type="button" id="closePdfBookBtn" class="btn-ghost detail-back-btn">← फिर्ता</button>
+          <strong id="pdfBookTitle" class="pdf-book-title"></strong>
+          <a id="pdfExternalLink" class="btn-edit-amber" target="_blank" rel="noopener">↗ बाहिर खोल्नुहोस्</a>
+        </div>
+        <div class="pdf-book-body">
+          <iframe id="pdfViewerFrame" class="pdf-viewer-frame" title="PDF पुस्तक"></iframe>
+        </div>
+      </div>`;
+    document.body.appendChild(modal);
+
+    document.getElementById("closePdfBookBtn").addEventListener("click", closePdfBookModal);
+    modal.addEventListener("click", e => { if (e.target === modal) closePdfBookModal(); });
+    document.addEventListener("keydown", e => {
+      if (!modal.hidden && e.key === "Escape") closePdfBookModal();
+    });
+  }
+
+  const titleEl = document.getElementById("pdfBookTitle");
+  const extLink = document.getElementById("pdfExternalLink");
+  const frame = document.getElementById("pdfViewerFrame");
+  if (titleEl) titleEl.textContent = `📕 ${book.title}`;
+  if (extLink) extLink.href = book.url;
+  if (frame) frame.src = `${book.url}#view=FitH`;
+
+  modal.hidden = false;
+  document.body.classList.add("modal-open");
+}
+
 function renderKarmakandPlaceholder() {
-  karmakandRoot.innerHTML = `<div class="placeholder-box">
+  karmakandRoot.innerHTML = `<div class="placeholder-box karmakand-hub">
     <h2>📜 कर्मकाण्ड (Karmakand)</h2>
-    <p>यो खण्ड आगामी चरणमा पात्रो, यजमान र गोत्रावलीसँग सिधै जोडेर तयार गरिनेछ (सङ्कल्प वाक्य, श्राद्ध/तर्पण विधि, गोत्र-प्रवर उच्चारण र दिन-मुहूर्त)।</p>
+    <p>श्राद्ध तथा नित्यकर्मका लागि उपलब्ध पुस्तक र सामग्रीहरू:</p>
+    <div class="karmakand-actions">
+      <button type="button" id="openSraddhaBookBtn" class="btn-primary karmakand-book-btn">📖 सराद किताब</button>
+    </div>
+    <div id="pdfBooksGrid" class="karmakand-pdf-grid">
+      <span class="rule-note">PDF पुस्तकहरू लोड हुँदैछन्...</span>
+    </div>
+    <p class="rule-note" style="margin-top:14px">सङ्कल्प वाक्य, तर्पण विधि र अन्य सामग्रीहरू आगामी चरणमा थपिनेछन्।</p>
   </div>`;
+
+  const btn = document.getElementById("openSraddhaBookBtn");
+  if (btn) btn.addEventListener("click", openSraddhaBook);
+
+  const gridEl = document.getElementById("pdfBooksGrid");
+  if (!gridEl) return;
+  fetchPdfBooks()
+    .then(books => {
+      if (!books.length) {
+        gridEl.innerHTML = `<span class="rule-note">किताबहरु फोल्डरमा PDF भेटिएन।</span>`;
+        return;
+      }
+      gridEl.innerHTML = books.map((b, i) => `
+        <button type="button" class="btn-secondary karmakand-pdf-btn js-open-pdf-book" data-bidx="${i}">
+          <span class="pdf-btn-title">📕 ${esc(b.title)}</span>
+          ${b.size ? `<span class="pdf-btn-size">${esc(fmtMb(b.size))}</span>` : ""}
+        </button>`).join("");
+      gridEl.querySelectorAll(".js-open-pdf-book").forEach(bEl => {
+        bEl.addEventListener("click", () => {
+          const chosen = books[+bEl.dataset.bidx];
+          if (chosen) openPdfBookModal(chosen);
+        });
+      });
+    })
+    .catch(() => {
+      gridEl.innerHTML = `<span class="rule-note">PDF पुस्तक सूची लोड गर्न सकिएन।</span>`;
+    });
 }
 
 // ================== ५. ट्याब र इभेन्टहरू ==================
@@ -2202,26 +2358,6 @@ addTithiRowBtn.addEventListener("click", () => {
     newRow.scrollIntoView({ block: "nearest" });
   }
 });
-modalEl.addEventListener("input", e => {
-  if (e.target && e.target.matches && e.target.matches("input, select")) autoSizeFormControl(e.target);
-});
-modalEl.addEventListener("change", e => {
-  if (e.target && e.target.matches && e.target.matches("input, select")) autoSizeFormControl(e.target);
-});
-window.addEventListener("resize", () => {
-  if (!modalEl || modalEl.hidden) return;
-  scheduleFormControlSizing();
-});
-if (document.fonts && typeof document.fonts.ready === "object") {
-  document.fonts.ready.then(() => {
-    if (modalEl && !modalEl.hidden) scheduleFormControlSizing();
-  });
-}
-if (document.fonts && typeof document.fonts.addEventListener === "function") {
-  document.fonts.addEventListener("loadingdone", () => {
-    if (modalEl && !modalEl.hidden) scheduleFormControlSizing();
-  });
-}
 if (fGotra1) {
   fGotra1.addEventListener("input", syncPitriGotraFromTop);
 }
@@ -2245,6 +2381,8 @@ if (deleteModalBtn) {
   deleteModalBtn.addEventListener("click", () => {
     const idx = +editIndexEl.value;
     if (idx >= 0 && idx < yajmanList.length) {
+      const name = yajmanList[idx]["नाम"] || "यो यजमान";
+      if (!confirm(`के तपाईं "${name}" को विवरण मेटाउन चाहनुहुन्छ?`)) return;
       yajmanList.splice(idx, 1);
       saveYajmans();
       closeYajmanModal();
