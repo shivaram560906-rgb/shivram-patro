@@ -931,16 +931,22 @@ function detailFamilyGroupsHtml(view) {
   return `<div class="detail-fam-groups">${groups.map(g => {
     const title = g.title || titleById[g.id] || "";
     const gotra = g.gotra || "";
+    const renderSideCell = side => {
+      if (!side) return `<div class="detail-fam-cell is-empty" aria-hidden="true"></div>`;
+      const names = (Array.isArray(side.names) && side.names.length ? side.names : [side.name])
+        .filter(Boolean);
+      return `<div class="detail-fam-cell">
+        <span class="detail-fam-rel">${esc(side.relation || "")}</span>
+        <strong class="detail-fam-name">${esc(names.join(", "))}</strong>
+      </div>`;
+    };
+    const groupHasPair = (g.rows || []).some(r => Boolean(r && r.right));
     const rowsHtml = (g.rows || []).map(row => {
-      const cells = [row.left, row.right].filter(Boolean);
-      return `<div class="detail-fam-row cols-${cells.length}">${cells.map(side => {
-        const names = (Array.isArray(side.names) && side.names.length ? side.names : [side.name])
-          .filter(Boolean);
-        return `<div class="detail-fam-cell">
-          <span class="detail-fam-rel">${esc(side.relation || "")}</span>
-          <strong class="detail-fam-name">${esc(names.join(", "))}</strong>
-        </div>`;
-      }).join("")}</div>`;
+      const useTwoCols = Boolean(row.right) || groupHasPair;
+      if (useTwoCols) {
+        return `<div class="detail-fam-row cols-2">${renderSideCell(row.left)}${renderSideCell(row.right)}</div>`;
+      }
+      return `<div class="detail-fam-row cols-1">${renderSideCell(row.left)}</div>`;
     }).join("");
     return `<section class="detail-fam-group" data-group-id="${esc(g.id || "")}">
       <header class="detail-fam-head">
