@@ -10,7 +10,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+Devanagari:wght@400;600;700;800&family=Noto+Sans+Devanagari:wght@400;600;700;800&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
 <noscript><link href="https://fonts.googleapis.com/css2?family=Noto+Serif+Devanagari:wght@400;600;700;800&family=Noto+Sans+Devanagari:wght@400;600;700;800&display=swap" rel="stylesheet"></noscript>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='30' fill='%237c1919'/%3E%3Ctext x='32' y='44' font-size='36' text-anchor='middle' fill='%23ffe0b2'%3E%E0%A5%90%3C/text%3E%3C/svg%3E">
-<link rel="stylesheet" href="style.css?v=20261221k">
+<link rel="stylesheet" href="style.css?v=20261221m">
 </head>
 <body>
 <div class="container">
@@ -23,7 +23,10 @@
           <div class="subtitle">सूर्य सिद्धान्त पञ्चाङ्ग · यजमान श्राद्ध सूचना · गोत्रावली · कर्मकाण्ड</div>
         </div>
       </div>
-      <div id="todayPill" class="today-pill"></div>
+      <div class="brand-right">
+        <div id="todayPill" class="today-pill"></div>
+        <button type="button" id="openSettingsBtn" class="btn-settings-pill" title="सेटिङ" aria-label="सेटिङ">⚙️</button>
+      </div>
     </div>
 
     <!-- मुख्य ४ विकल्प (Main Interface Hub — पात्रो डिफल्ट रूपमा खुल्छ) -->
@@ -182,13 +185,44 @@
   </div>
 </div>
 
+<!-- Settings Modal -->
+<div id="settingsModal" class="modal-backdrop" hidden>
+  <div class="modal-dialog settings-dialog" role="dialog" aria-modal="true" aria-labelledby="settingsModalTitle">
+    <div class="modal-head">
+      <h2 id="settingsModalTitle">⚙️ पात्रो र सोह्र श्राद्ध सेटिङ</h2>
+      <div class="modal-head-actions">
+        <button type="button" id="closeSettingsBtn" class="icon-btn" aria-label="बन्द गर्नुहोस्">✕</button>
+      </div>
+    </div>
+    <form id="settingsForm" class="modal-form" novalidate>
+      <div class="modal-body">
+        <label class="settings-auto-chk">
+          <input type="checkbox" id="sAutoYearRange" checked>
+          <span>अटोमेटिक दायरा (हरेक वर्ष १–१ वर्ष स्वतः बढ्ने — कोड परिवर्तन गर्न नपर्ने)</span>
+        </label>
+        <div class="form-grid yj-top-grid">
+          <label>कहिले देखि (वि.सं.)<input type="number" id="sStartYear" min="1900" max="3000" step="1" value="2000"></label>
+          <label>कहिले सम्म (वि.सं.)<input type="number" id="sEndYear" min="1900" max="3000" step="1" value="2100"></label>
+        </div>
+        <p class="rule-note" id="settingsRangePreview"></p>
+      </div>
+      <div class="modal-foot">
+        <div class="modal-foot-right">
+          <button type="button" id="cancelSettingsBtn" class="btn-ghost">रद्द गर्नुहोस्</button>
+          <button type="submit" class="btn-primary">लागू गर्नुहोस्</button>
+        </div>
+      </div>
+    </form>
+  </div>
+</div>
+
 <input type="file" id="jsonImportInput" accept=".json,application/json" hidden>
 <input type="file" id="gotraImportInput" accept=".json,application/json" hidden>
 
-<script src="engine.js?v=20261221i"></script></script>
-<script src="yajman_data.js?v=20261219a"></script>
-<script src="gotra_data.js?v=20261219a"></script>
+<script src="engine.js?v=20261221m"></script>
+<script src="yajman_data.js?v=20261221k"></script>
+<script src="gotra_data.js?v=20261221k"></script>
 <script src="relations.js?v=20261221k"></script>
-<script src="app.js?v=20261221k"></script></script></script></script>
+<script src="app.js?v=20261221m"></script>
 </body>
 </html>

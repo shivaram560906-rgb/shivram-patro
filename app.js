@@ -97,13 +97,59 @@ if (window.visualViewport) {
   window.visualViewport.addEventListener("scroll", syncAppViewport);
 }
 
-// ================== १. पात्रो खण्ड ==================
-for (let y = 2000; y <= 2200; y++) {
-  const o = document.createElement("option");
-  o.value = y;
-  o.textContent = dig(y);
-  yEl.appendChild(o);
+// ================== १. पात्रो खण्ड र वर्ष दायरा सेटिङ ==================
+const SETTINGS_KEY = "patro_settings_v1";
+let appSettings = (() => {
+  try {
+    if (typeof localStorage !== "undefined") {
+      const raw = localStorage.getItem(SETTINGS_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === "object") {
+          return {
+            autoYearRange: parsed.autoYearRange !== false,
+            startYear: Number(parsed.startYear) || 2000,
+            endYear: Number(parsed.endYear) || 2100
+          };
+        }
+      }
+    }
+  } catch (_) {}
+  return { autoYearRange: true, startYear: 2000, endYear: 2100 };
+})();
+
+function saveAppSettings() {
+  try {
+    if (typeof localStorage !== "undefined") {
+      localStorage.setItem(SETTINGS_KEY, JSON.stringify(appSettings));
+    }
+  } catch (_) {}
 }
+
+function getEffectiveYearRange(curBS) {
+  const ref = Number(curBS) || (new Date().getFullYear() + 57);
+  if (appSettings.autoYearRange) {
+    return { start: 2000, end: Math.max(2100, ref + 20) };
+  }
+  const s = Math.max(1900, Math.min(3000, Math.round(Number(appSettings.startYear) || 2000)));
+  const e = Math.max(s, Math.min(3000, Math.round(Number(appSettings.endYear) || 2100)));
+  return { start: s, end: e };
+}
+
+function populatePatroYearSelect(preferredYear) {
+  const { start, end } = getEffectiveYearRange();
+  const prev = Number(preferredYear || yEl.value) || (new Date().getFullYear() + 57);
+  yEl.innerHTML = "";
+  for (let y = start; y <= end; y++) {
+    const o = document.createElement("option");
+    o.value = y;
+    o.textContent = dig(y);
+    yEl.appendChild(o);
+  }
+  const clamped = Math.max(start, Math.min(end, prev));
+  yEl.value = String(clamped);
+}
+populatePatroYearSelect();
 
 const yearMonthsCache = new Map();
 const yearPakshasCache = new Map();
@@ -125,7 +171,7 @@ function findTodayTarget() {
   const today = new Date();
   const todayJD = P.jd(today.getFullYear(), today.getMonth() + 1, today.getDate(), 0);
   for (let guessY = today.getFullYear() + 56; guessY <= today.getFullYear() + 58; guessY++) {
-    if (guessY < 2000 || guessY > 2200) continue;
+    if (guessY < 1900 || guessY > 3000) continue;
     const months = getYearMonths(guessY);
     for (let k = 0; k < 12; k++) {
       const start = months[k].start;
@@ -462,15 +508,16 @@ function stepPeriod(delta) {
   const cur = +mEl.value;
   const max = mEl.options.length - 2;
   const nxt = cur + delta;
+  const { start: minYearLimit, end: maxYearLimit } = getEffectiveYearRange();
   if (nxt >= 0 && nxt <= max) {
     mEl.value = String(nxt);
     renderPatro();
-  } else if (nxt < 0 && Y > 2000) {
+  } else if (nxt < 0 && Y > minYearLimit) {
     yEl.value = String(Y - 1);
     const prevLen = (viewEl.value === "himal" ? getYearData(Y - 1).pakshas.length : 12) - 1;
     populatePeriodSelect(prevLen);
     renderPatro();
-  } else if (nxt > max && Y < 2200) {
+  } else if (nxt > max && Y < maxYearLimit) {
     yEl.value = String(Y + 1);
     populatePeriodSelect(0);
     renderPatro();
@@ -962,12 +1009,12 @@ function renderYajmanTab() {
         return opts.join("");
       };
 
-      const minY = Math.min(2080, curBSYear - 2);
-      const maxY = Math.max(2100, curBSYear + 15);
+      const { start: minY, end: maxY } = getEffectiveYearRange(curBSYear);
+      const clampedSohraY = Math.max(minY, Math.min(maxY, activeSohraYear));
       const yearOptionsHtml = Array.from({ length: maxY - minY + 1 }, (_, i) => {
         const y = minY + i;
         const tag = y === curBSYear ? " — यो वर्ष" : "";
-        return `<option value="${y}"${y === activeSohraYear ? " selected" : ""}>वि.सं. ${dig(y)}${tag}</option>`;
+        return `<option value="${y}"${y === clampedSohraY ? " selected" : ""}>वि.सं. ${dig(y)}${tag}</option>`;
       }).join("");
 
       const countsPillsHtml = [
@@ -3276,6 +3323,72 @@ if (typeof document !== "undefined" && typeof document.addEventListener === "fun
 }
 if (typeof setInterval === "function") {
   setInterval(dispatchDaily3DayNotifications, 60 * 60 * 1000);
+}
+
+// सेटिङ मोडल नियन्त्रण
+const openSettingsBtn = document.getElementById("openSettingsBtn");
+const settingsModalEl = document.getElementById("settingsModal");
+const closeSettingsBtn = document.getElementById("closeSettingsBtn");
+const cancelSettingsBtn = document.getElementById("cancelSettingsBtn");
+const settingsForm = document.getElementById("settingsForm");
+const sAutoYearRange = document.getElementById("sAutoYearRange");
+const sStartYear = document.getElementById("sStartYear");
+const sEndYear = document.getElementById("sEndYear");
+const settingsRangePreview = document.getElementById("settingsRangePreview");
+
+function syncSettingsPreview() {
+  if (!sAutoYearRange || !sStartYear || !sEndYear) return;
+  const isAuto = !!sAutoYearRange.checked;
+  sStartYear.disabled = isAuto;
+  sEndYear.disabled = isAuto;
+  const curBS = getCurrentBSYear();
+  const s = isAuto ? 2000 : Math.max(1900, Math.min(3000, Number(sStartYear.value) || 2000));
+  const e = isAuto ? Math.max(2100, curBS + 20) : Math.max(s, Math.min(3000, Number(sEndYear.value) || 2100));
+  if (settingsRangePreview) {
+    settingsRangePreview.textContent = isAuto
+      ? `हाल सक्रिय दायरा: वि.सं. ${dig(s)} देखि ${dig(e)} सम्म (हरेक वर्ष स्वतः +१ वर्ष थपिँदै जान्छ)।`
+      : `छानिएको दायरा: वि.सं. ${dig(s)} देखि ${dig(e)} सम्म।`;
+  }
+}
+
+function openSettingsModal() {
+  if (!settingsModalEl) return;
+  if (sAutoYearRange) sAutoYearRange.checked = !!appSettings.autoYearRange;
+  if (sStartYear) sStartYear.value = String(appSettings.startYear || 2000);
+  if (sEndYear) sEndYear.value = String(appSettings.endYear || 2100);
+  syncSettingsPreview();
+  syncAppViewport();
+  settingsModalEl.hidden = false;
+  document.body.classList.add("modal-open");
+}
+
+function closeSettingsModal() {
+  if (settingsModalEl) settingsModalEl.hidden = true;
+  document.body.classList.remove("modal-open");
+}
+
+if (openSettingsBtn) openSettingsBtn.addEventListener("click", openSettingsModal);
+if (closeSettingsBtn) closeSettingsBtn.addEventListener("click", closeSettingsModal);
+if (cancelSettingsBtn) cancelSettingsBtn.addEventListener("click", closeSettingsModal);
+if (settingsModalEl) settingsModalEl.addEventListener("click", e => { if (e.target === settingsModalEl) closeSettingsModal(); });
+if (sAutoYearRange) sAutoYearRange.addEventListener("change", syncSettingsPreview);
+if (sStartYear) sStartYear.addEventListener("input", syncSettingsPreview);
+if (sEndYear) sEndYear.addEventListener("input", syncSettingsPreview);
+if (settingsForm) {
+  settingsForm.addEventListener("submit", e => {
+    e.preventDefault();
+    appSettings.autoYearRange = sAutoYearRange ? !!sAutoYearRange.checked : true;
+    const s = Math.max(1900, Math.min(3000, Math.round(Number(sStartYear && sStartYear.value) || 2000)));
+    const en = Math.max(s, Math.min(3000, Math.round(Number(sEndYear && sEndYear.value) || 2100)));
+    appSettings.startYear = s;
+    appSettings.endYear = en;
+    saveAppSettings();
+    populatePatroYearSelect();
+    populatePeriodSelect(mEl.value);
+    renderPatro();
+    if (tabPanels.yajman && !tabPanels.yajman.hidden) renderYajmanTab();
+    closeSettingsModal();
+  });
 }
 
 // सुरुवात (पात्रो पहिले खुला हुन्छ — भारी सूचना गणना पहिलो पेन्टपछि)

@@ -57,6 +57,21 @@ body{
 }
 .patro-header h1{margin:0 0 2px;font-size:1.55rem;font-weight:800;letter-spacing:.3px}
 .patro-header .subtitle{color:#f5e6cf;font-size:.88rem}
+.brand-right{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.btn-settings-pill{
+  display:inline-flex;align-items:center;justify-content:center;
+  background:rgba(255,255,255,.14);border:1px solid rgba(255,224,178,.45);
+  color:#fff8e7;border-radius:999px;padding:5px 10px;font-size:1rem;cursor:pointer;
+  min-height:32px;line-height:1;
+}
+.btn-settings-pill:hover{background:rgba(255,255,255,.26)}
+.settings-dialog{max-width:460px}
+.settings-auto-chk{
+  display:flex;align-items:flex-start;gap:8px;cursor:pointer;
+  background:#faf3e4;border:1px solid #dfd0b6;border-radius:9px;padding:9px 11px;
+  font-size:.86rem;font-weight:700;color:#4a1c12;line-height:1.4;
+}
+.settings-auto-chk input{margin:2px 0 0;width:17px !important;height:17px !important;min-height:auto !important;accent-color:#7c1919;flex-shrink:0}
 .today-pill{
   background:rgba(255,255,255,.14);
   border:1px solid rgba(255,224,178,.45);
@@ -1029,7 +1044,8 @@ mark.hl{background:#fff176;color:#000;padding:0 2px;border-radius:2px}
   .patro-header .subtitle{display:none}
   .patro-header h1{font-size:1.12rem}
   .brand-om{width:34px;height:34px;font-size:1.15rem}
-  .today-pill{width:100%;text-align:center;font-size:.76rem;padding:4px 10px}
+  .brand-right{width:100%;justify-content:space-between}
+  .today-pill{flex:1 1 auto;text-align:center;font-size:.76rem;padding:4px 10px}
   .main-hub{gap:6px}
   .hub-card{padding:7px 9px;gap:7px;border-radius:8px}
   .hub-icon{font-size:1.15rem}
