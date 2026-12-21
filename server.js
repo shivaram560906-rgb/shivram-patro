@@ -33,6 +33,85 @@ const ALLOWED_FILES = new Set([
 const SRADDHA_BOOK_DIR = path.join(ROOT, "Saraddha Kitab Images");
 const SRADDHA_IMG_EXTS = new Set([".jpg", ".jpeg", ".png", ".webp"]);
 const BOOKS_DIR = path.join(ROOT, "किताबहरु");
+const SYNC_DIR = path.join(ROOT, "data");
+const SYNC_FILE = path.join(SYNC_DIR, "sync_store.json");
+const SUPABASE_URL = (process.env.SUPABASE_URL || "").replace(/\/+$/, "");
+const SUPABASE_KEY = process.env.SUPABASE_KEY || process.env.SUPABASE_SERVICE_KEY || "";
+const SUPABASE_TABLE = process.env.SUPABASE_TABLE || "patro_store";
+
+async function readSyncStore() {
+  if (SUPABASE_URL && SUPABASE_KEY) {
+    const res = await fetch(`${SUPABASE_URL}/rest/v1/${SUPABASE_TABLE}?id=eq.main&select=payload,updated_at`, {
+      headers: {
+        "apikey": SUPABASE_KEY,
+        "Authorization": `Bearer ${SUPABASE_KEY}`
+      }
+    });
+    if (!res.ok) throw new Error(`Supabase read failed: ${res.status}`);
+    const rows = await res.json();
+    if (Array.isArray(rows) && rows.length && rows[0].payload) {
+      return { empty: false, mode: "supabase", ...rows[0].payload, updatedAt: rows[0].updated_at };
+    }
+    return { empty: true, mode: "supabase" };
+  }
+  try {
+    if (fs.existsSync(SYNC_FILE)) {
+      const parsed = JSON.parse(fs.readFileSync(SYNC_FILE, "utf8"));
+      if (parsed && typeof parsed === "object") return { empty: false, mode: "file", ...parsed };
+    }
+  } catch (_) {}
+  return { empty: true, mode: "file" };
+}
+
+async function writeSyncStore(payload) {
+  const clean = {
+    yajmans: Array.isArray(payload.yajmans) ? payload.yajmans : undefined,
+    gotras: Array.isArray(payload.gotras) ? payload.gotras : undefined,
+    updatedAt: new Date().toISOString()
+  };
+  const existing = await readSyncStore().catch(() => ({}));
+  const merged = {
+    yajmans: clean.yajmans || existing.yajmans || [],
+    gotras: clean.gotras || existing.gotras || [],
+    updatedAt: clean.updatedAt
+  };
+
+  if (SUPABASE_URL && SUPABASE_KEY) {
+    const res = await fetch(`${SUPABASE_URL}/rest/v1/${SUPABASE_TABLE}?on_conflict=id`, {
+      method: "POST",
+      headers: {
+        "apikey": SUPABASE_KEY,
+        "Authorization": `Bearer ${SUPABASE_KEY}`,
+        "Content-Type": "application/json",
+        "Prefer": "resolution=merge-duplicates,return=minimal"
+      },
+      body: JSON.stringify({ id: "main", payload: merged, updated_at: merged.updatedAt })
+    });
+    if (!res.ok) throw new Error(`Supabase write failed: ${res.status}`);
+    return { ok: true, mode: "supabase", updatedAt: merged.updatedAt };
+  }
+
+  fs.mkdirSync(SYNC_DIR, { recursive: true });
+  fs.writeFileSync(SYNC_FILE, JSON.stringify(merged), "utf8");
+  return { ok: true, mode: "file", updatedAt: merged.updatedAt };
+}
+
+function readJsonBody(req, maxBytes = 10 * 1024 * 1024) {
+  return new Promise((resolve, reject) => {
+    const chunks = [];
+    let total = 0;
+    req.on("data", c => {
+      total += c.length;
+      if (total > maxBytes) { reject(new Error("Payload too large")); req.destroy(); return; }
+      chunks.push(c);
+    });
+    req.on("end", () => {
+      try { resolve(JSON.parse(Buffer.concat(chunks).toString("utf8") || "{}")); }
+      catch (e) { reject(e); }
+    });
+    req.on("error", reject);
+  });
+}
 
 function listPdfBooks() {
   const seen = new Set();
@@ -89,6 +168,37 @@ const server = http.createServer((req, res) => {
   if (urlPath === "/ping") {
     res.writeHead(200, { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" });
     res.end(req.method === "HEAD" ? "" : "pong");
+    return;
+  }
+
+  if (urlPath === "/api/sync") {
+    if (req.method === "GET") {
+      readSyncStore()
+        .then(data => {
+          res.writeHead(200, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
+          res.end(JSON.stringify(data));
+        })
+        .catch(err => {
+          res.writeHead(500, { "Content-Type": "application/json; charset=utf-8" });
+          res.end(JSON.stringify({ ok: false, error: err.message }));
+        });
+      return;
+    }
+    if (req.method === "POST") {
+      readJsonBody(req)
+        .then(body => writeSyncStore(body))
+        .then(out => {
+          res.writeHead(200, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
+          res.end(JSON.stringify(out));
+        })
+        .catch(err => {
+          res.writeHead(400, { "Content-Type": "application/json; charset=utf-8" });
+          res.end(JSON.stringify({ ok: false, error: err.message }));
+        });
+      return;
+    }
+    res.writeHead(405, { "Content-Type": "text/plain; charset=utf-8" });
+    res.end("Method Not Allowed");
     return;
   }
 

@@ -537,6 +537,63 @@ function loadYajmans() {
     : [];
 }
 
+let cloudSyncTimer = null;
+let lastCloudPullAt = 0;
+
+function pushCloudSync() {
+  if (typeof fetch !== "function") return;
+  clearTimeout(cloudSyncTimer);
+  cloudSyncTimer = setTimeout(() => {
+    fetch("/api/sync", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ yajmans: yajmanList, gotras: gotraList })
+    }).catch(() => {});
+  }, 180);
+}
+
+async function pullCloudSync(force) {
+  if (typeof fetch !== "function") return;
+  const now = Date.now();
+  if (!force && now - lastCloudPullAt < 20000) return;
+  lastCloudPullAt = now;
+  try {
+    const res = await fetch("/api/sync", { cache: "no-store" });
+    if (!res.ok) return;
+    const data = await res.json();
+    if (!data || typeof data !== "object") return;
+    if (data.empty) {
+      const hasLocalYj = typeof localStorage !== "undefined" && !!localStorage.getItem(STORAGE_KEY);
+      const hasLocalGt = typeof localStorage !== "undefined" && !!localStorage.getItem(GOTRA_STORAGE_KEY);
+      if (hasLocalYj || hasLocalGt) pushCloudSync();
+      return;
+    }
+    let changed = false;
+    if (Array.isArray(data.yajmans) && data.yajmans.length) {
+      const nextStr = JSON.stringify(data.yajmans);
+      if (nextStr !== JSON.stringify(yajmanList)) {
+        yajmanList = data.yajmans;
+        try { if (typeof localStorage !== "undefined") localStorage.setItem(STORAGE_KEY, nextStr); } catch (_) {}
+        invalidateYajmanCaches();
+        changed = true;
+      }
+    }
+    if (Array.isArray(data.gotras) && data.gotras.length) {
+      const nextGStr = JSON.stringify(data.gotras);
+      if (nextGStr !== JSON.stringify(gotraList)) {
+        gotraList = data.gotras;
+        try { if (typeof localStorage !== "undefined") localStorage.setItem(GOTRA_STORAGE_KEY, nextGStr); } catch (_) {}
+        changed = true;
+      }
+    }
+    if (changed) {
+      updateHubBadges();
+      if (tabPanels.yajman && !tabPanels.yajman.hidden) renderYajmanTab();
+      else if (tabPanels.gotrawali && !tabPanels.gotrawali.hidden) renderGotrawaliTab();
+    }
+  } catch (_) {}
+}
+
 function saveYajmans() {
   try {
     if (typeof localStorage !== "undefined") {
@@ -544,6 +601,7 @@ function saveYajmans() {
     }
   } catch (_) {}
   invalidateYajmanCaches();
+  pushCloudSync();
 }
 
 function canonicalTithiRelationLabel(rel) {
@@ -2033,6 +2091,7 @@ function saveGotras() {
     }
   } catch (_) {}
   updateHubBadges();
+  pushCloudSync();
 }
 
 function highlightText(text, query) {
@@ -3124,7 +3183,10 @@ if (allowNotifBtn) allowNotifBtn.addEventListener("click", requestNotificationAc
 if (dismissNotifBtn) dismissNotifBtn.addEventListener("click", () => { if (notifBanner) notifBanner.hidden = true; });
 if (typeof document !== "undefined" && typeof document.addEventListener === "function") {
   document.addEventListener("visibilitychange", () => {
-    if (!document.hidden) dispatchDaily3DayNotifications();
+    if (!document.hidden) {
+      dispatchDaily3DayNotifications();
+      pullCloudSync(false);
+    }
   });
 }
 if (typeof setInterval === "function") {
@@ -3139,5 +3201,6 @@ goToday();
 scheduleAfterPaint(() => {
   updateHubBadges();
   initNotifications();
+  pullCloudSync(true);
 });
 })();
