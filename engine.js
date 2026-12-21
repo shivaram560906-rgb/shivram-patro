@@ -797,6 +797,53 @@
     return null;
   }
 
+  const _bsYearSohraCache = new Map();
+  function shraddhaDayInBSYear(parsedTithi, targetBSYear, refDate) {
+    if (!parsedTithi || !parsedTithi.ok) return null;
+    const Y = Number(targetBSYear);
+    if (!Number.isInteger(Y) || Y < 2000 || Y > 2200) return null;
+    const d0 = refDate instanceof Date ? refDate : new Date();
+    const todayJD = jd(d0.getFullYear(), d0.getMonth() + 1, d0.getDate(), 0);
+    const targetIdx = parsedTithi.isShukla ? (parsedTithi.dispNo - 1) : (parsedTithi.dispNo === 30 ? 29 : 15 + parsedTithi.dispNo - 1);
+
+    let yearWin = _bsYearSohraCache.get(Y);
+    if (!yearWin) {
+      const allDays = [], pakshaRanges = [];
+      for (const pk of bsLunarPakshas(Y)) {
+        const sIdx = allDays.length;
+        for (const r of pk.rows) allDays.push({ ...r, year: Y, pakshaTitle: pk.pakshaTitle });
+        pakshaRanges.push({ pk, sIdx, eIdx: allDays.length - 1 });
+      }
+      yearWin = { allDays, pakshaRanges };
+      _bsYearSohraCache.set(Y, yearWin);
+    }
+
+    for (const pr of yearWin.pakshaRanges) {
+      const { pk, sIdx, eIdx } = pr;
+      if (pk.isAdhika || pk.lunarIdx !== parsedTithi.lunarIdx || pk.isShukla !== parsedTithi.isShukla) continue;
+      const picked = pickShraddhaDay(yearWin.allDays, targetIdx, sIdx, eIdx);
+      if (picked) {
+        const daysLeft = Math.round(picked.day.j - todayJD);
+        return {
+          day: picked.day,
+          daysLeft,
+          gpText: picked.gpText,
+          ruleNote: picked.ruleNote,
+          pakshaTitle: picked.day.pakshaTitle,
+          year: picked.day.year,
+          samvatsara: pk.samvatsara,
+          ayana: pk.ayana,
+          ritu: pk.ritu,
+          lunarIdx: pk.lunarIdx,
+          isShukla: pk.isShukla,
+          isAdhika: pk.isAdhika,
+          prefix: pk.prefix
+        };
+      }
+    }
+    return null;
+  }
+
   // संक्रान्ति: सूर्य k×३०° पुग्ने क्षण
   const sankranti = (k, jdGuess) => solve(sunSidereal, 30 * k, jdGuess, 20);
 
@@ -857,6 +904,6 @@ const api = { jd, fromJD, nptJD, nptParts, weekday, sunSidereal, moonSidereal, e
     LUNAR_MONTH, NEPAL_MONTH, WEEK_SHORT, NAK_SHORT, YOGA_SHORT, KARAN_SHORT, RASHI, ANANDADI, SAMVATSARA,
     toGP, dayLengthGP, karanaShort, anandadiYoga, tithiSequence, nakshatraSequence, yogaSequence, chandraRashiSequence, bhadraEvents,
     planetaryPositions, fmtDMS, bsLunarPakshas,
-    parseTithiText, pickShraddhaDay, nextUpcomingShraddha };
+    parseTithiText, pickShraddhaDay, nextUpcomingShraddha, shraddhaDayInBSYear };
   if (typeof module !== "undefined" && module.exports) module.exports = api; else root.Patro = api;
 })(typeof window !== "undefined" ? window : globalThis);

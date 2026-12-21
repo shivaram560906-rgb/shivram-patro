@@ -513,7 +513,7 @@ function jumpToPatroDate(targetYear, targetJD) {
 // ================== २. यजमान सूची र आगामी तिथि सूचना ==================
 const STORAGE_KEY = "patro_yajman_v1";
 let yajmanList = [];
-let yajmanState = { subtab: "notifications", search: "", gotra: "all", range: "all" };
+let yajmanState = { subtab: "notifications", search: "", gotra: "all", range: "all", sohraYear: null, sohraTithi: "all" };
 let yajmanDataVersion = 0;
 let notifCache = { key: "", version: -1, data: null };
 
@@ -664,6 +664,66 @@ function pickSohraSourceTithi(entry) {
   return { rel: targetRel, raw: match.raw, parsed };
 }
 
+function getCurrentBSYear() {
+  const t = findTodayTarget();
+  return t && t.year ? t.year : 2083;
+}
+
+function computeSohraForYear(targetBSYear, refDate) {
+  const d = refDate instanceof Date ? refDate : new Date();
+  const Y = Number(targetBSYear) || getCurrentBSYear();
+  const items = [];
+  const counts = new Map();
+  yajmanList.forEach((entry, idx) => {
+    if (!isEntryNotifEnabled(entry)) return;
+    const sohraSrc = pickSohraSourceTithi(entry);
+    if (!sohraSrc) return;
+    const isPurnima = sohraSrc.parsed.dispNo === 15;
+    const defaultDispNo = (isPurnima || sohraSrc.parsed.dispNo === 30) ? 30 : sohraSrc.parsed.dispNo;
+    const rawOverride = Number(entry["सोह्र श्राद्ध सरेको तिथि"]);
+    const hasValidOverride = Number.isInteger(rawOverride) && ((rawOverride >= 1 && rawOverride <= 14) || rawOverride === 30);
+    const sohraDispNo = hasValidOverride ? rawOverride : defaultDispNo;
+    const isMoved = hasValidOverride && rawOverride !== defaultDispNo;
+    const sohraParsed = { ok: true, lunarIdx: 5, isShukla: false, dispNo: sohraDispNo };
+    const upSohra = P.shraddhaDayInBSYear ? P.shraddhaDayInBSYear(sohraParsed, Y, d) : null;
+    if (!upSohra) return;
+    const tName = sohraDispNo === 30 ? "औँसी" : ((P.TITHI && P.TITHI[sohraDispNo - 1]) || "");
+    const isMagha = Array.isArray(upSohra.day && upSohra.day.notes)
+      && upSohra.day.notes.some(n => String(n).includes("मघाश्राद्धम्"));
+    counts.set(sohraDispNo, (counts.get(sohraDispNo) || 0) + 1);
+    items.push({
+      entryIndex: idx,
+      name: entry["नाम"] || "नाम नभएको",
+      gotra: entry["गोत्र१"] || "",
+      mobile: entry["मोबाईल नम्बर"] || "",
+      rel: sohraSrc.rel,
+      raw: sohraSrc.raw,
+      annualLabel: sohraSrc.parsed.label,
+      isPurnima,
+      isMoved,
+      defaultDispNo,
+      isMagha,
+      tithiLabel: `आश्विन कृष्ण ${tName}`,
+      dispNo: sohraDispNo,
+      daysLeft: upSohra.daysLeft,
+      year: upSohra.year,
+      day: upSohra.day,
+      gpText: upSohra.gpText,
+      ruleNote: upSohra.ruleNote,
+      pakshaTitle: upSohra.pakshaTitle
+    });
+  });
+  items.sort((a, b) => a.day.j - b.day.j || a.dispNo - b.dispNo || a.name.localeCompare(b.name));
+  return { year: Y, items, counts };
+}
+
+function sohraDaysBadgeHtml(days) {
+  if (days < 0) return `<span class="days-pill sohra-past-pill">सकियो (${dig(Math.abs(days))} दिन अघि)</span>`;
+  if (days === 0) return `<span class="days-pill sohra-active-pill">आज !</span>`;
+  if (days === 1) return `<span class="days-pill sohra-active-pill">भोलि (१ दिन)</span>`;
+  return `<span class="days-pill sohra-active-pill">${dig(days)} दिन बाँकी</span>`;
+}
+
 function computeNotifications(refDate) {
   const d = refDate instanceof Date ? refDate : new Date();
   const cacheKey = `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
@@ -671,7 +731,6 @@ function computeNotifications(refDate) {
     return notifCache.data;
   }
   const events = [];
-  const sohraEvents = [];
   const incomplete = [];
   yajmanList.forEach((entry, idx) => {
     if (!isEntryNotifEnabled(entry)) return;
@@ -709,48 +768,9 @@ function computeNotifications(refDate) {
         });
       }
     }
-
-    const sohraSrc = pickSohraSourceTithi(entry);
-    if (sohraSrc) {
-      const isPurnima = sohraSrc.parsed.dispNo === 15;
-      const defaultDispNo = (isPurnima || sohraSrc.parsed.dispNo === 30) ? 30 : sohraSrc.parsed.dispNo;
-      const rawOverride = Number(entry["सोह्र श्राद्ध सरेको तिथि"]);
-      const hasValidOverride = Number.isInteger(rawOverride) && ((rawOverride >= 1 && rawOverride <= 14) || rawOverride === 30);
-      const sohraDispNo = hasValidOverride ? rawOverride : defaultDispNo;
-      const isMoved = hasValidOverride && rawOverride !== defaultDispNo;
-      const sohraParsed = { ok: true, lunarIdx: 5, isShukla: false, dispNo: sohraDispNo };
-      const upSohra = P.nextUpcomingShraddha(sohraParsed, refDate);
-      if (upSohra) {
-        const tName = sohraDispNo === 30 ? "औँसी" : ((P.TITHI && P.TITHI[sohraDispNo - 1]) || "");
-        const isMagha = Array.isArray(upSohra.day && upSohra.day.notes)
-          && upSohra.day.notes.some(n => String(n).includes("मघाश्राद्धम्"));
-        sohraEvents.push({
-          entryIndex: idx,
-          name: entry["नाम"] || "नाम नभएको",
-          gotra: entry["गोत्र१"] || "",
-          mobile: entry["मोबाईल नम्बर"] || "",
-          rel: sohraSrc.rel,
-          raw: sohraSrc.raw,
-          annualLabel: sohraSrc.parsed.label,
-          isPurnima,
-          isMoved,
-          defaultDispNo,
-          isMagha,
-          tithiLabel: `आश्विन कृष्ण ${tName}`,
-          dispNo: sohraDispNo,
-          daysLeft: upSohra.daysLeft,
-          year: upSohra.year,
-          day: upSohra.day,
-          gpText: upSohra.gpText,
-          ruleNote: upSohra.ruleNote,
-          pakshaTitle: upSohra.pakshaTitle
-        });
-      }
-    }
   });
   events.sort((a, b) => a.daysLeft - b.daysLeft || a.name.localeCompare(b.name));
-  sohraEvents.sort((a, b) => a.daysLeft - b.daysLeft || a.dispNo - b.dispNo || a.name.localeCompare(b.name));
-  const result = { events, sohraEvents, incomplete };
+  const result = { events, incomplete };
   notifCache = { key: cacheKey, version: yajmanDataVersion, data: result };
   return result;
 }
@@ -788,7 +808,12 @@ function scheduleAfterPaint(fn) {
 
 function renderYajmanTab() {
   const today = new Date();
-  const { events, sohraEvents, incomplete } = computeNotifications(today);
+  const curBSYear = getCurrentBSYear();
+  if (!yajmanState.sohraYear) yajmanState.sohraYear = curBSYear;
+  const activeSohraYear = yajmanState.sohraYear;
+  const { events, incomplete } = computeNotifications(today);
+  const sohraData = computeSohraForYear(activeSohraYear, today);
+  const sohraEvents = sohraData.items;
   updateHubBadges();
 
   const gotras = [...new Set(yajmanList.map(e => (e["गोत्र१"] || "").trim()).filter(Boolean))].sort();
@@ -849,9 +874,18 @@ function renderYajmanTab() {
     if (yajmanState.range === "30") filteredEvents = filteredEvents.filter(ev => ev.daysLeft <= 30);
     else if (yajmanState.range === "7") filteredEvents = filteredEvents.filter(ev => ev.daysLeft <= 7);
 
-    const filteredSohra = sohraEvents.filter(ev =>
+    let filteredSohra = sohraEvents.filter(ev =>
       matchesFilter(ev.name, ev.gotra, ev.rel + " " + ev.tithiLabel + " " + ev.annualLabel + " " + ev.mobile)
     );
+    const sohraDayOpts = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 30];
+    const sohraCountByDisp = new Map();
+    for (const ev of filteredSohra) {
+      sohraCountByDisp.set(ev.dispNo, (sohraCountByDisp.get(ev.dispNo) || 0) + 1);
+    }
+    const activeTithiFilter = yajmanState.sohraTithi || "all";
+    const visibleSohra = activeTithiFilter === "all"
+      ? filteredSohra
+      : filteredSohra.filter(ev => String(ev.dispNo) === String(activeTithiFilter));
 
     const filteredIncomplete = incomplete.filter(inc => matchesFilter(inc.name, inc.gotra, inc.rel + " " + inc.raw));
     const filteredEntries = yajmanList
@@ -915,7 +949,6 @@ function renderYajmanTab() {
           : `<div class="placeholder-box">छानिएको फिल्टर भित्र आगामी श्राद्ध तिथि भेटिएन।</div>`;
       }
     } else if (yajmanState.subtab === "sohra") {
-      const sohraDayOpts = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 30];
       const sohraOptionsHtml = (selectedNo, defaultNo, isMoved) => {
         const opts = sohraDayOpts.map(n => {
           const nm = n === 30 ? "औँसी" : ((P.TITHI && P.TITHI[n - 1]) || "");
@@ -928,47 +961,77 @@ function renderYajmanTab() {
         return opts.join("");
       };
 
-      bodyHtml = filteredSohra.length
-        ? `<div class="notif-list">
-             ${filteredSohra.map(ev => {
-               const bs = ev.day.bs;
-               const bsDateStr = bs
-                 ? `${dig(ev.year)} ${bs.monthName} ${dig(bs.gate)}, ${P.WEEK[ev.day.wd]}`
-                 : "";
-               const originText = `एकोद्दिष्ट: ${ev.annualLabel}`;
-               const fromTithiName = ev.isPurnima
-                 ? "पूर्णिमा"
-                 : (ev.defaultDispNo === 30 ? "औँसी" : ((P.TITHI && P.TITHI[ev.defaultDispNo - 1]) || ""));
-               const toTithiName = ev.dispNo === 30 ? "औँसी" : ((P.TITHI && P.TITHI[ev.dispNo - 1]) || "");
-               return `<article class="notif-card js-yj-row${ev.isMagha ? " is-magha-warn" : ""}" data-yidx="${ev.entryIndex}" data-rel="${esc(ev.rel)}" data-raw="${esc(ev.raw)}" role="button" tabindex="0" aria-label="${esc(ev.name)} — ${esc(ev.rel)} — ${esc(ev.tithiLabel)}">
-                 <div class="notif-line notif-line-1">
-                   <div class="notif-line1-main">
-                     <strong class="notif-tithi">${esc(ev.tithiLabel)}</strong>
-                     <span class="notif-date">${esc(bsDateStr)}</span>
+      const yearBtnsHtml = [
+        { y: curBSYear - 1, lbl: `गत वर्ष (${dig(curBSYear - 1)})` },
+        { y: curBSYear, lbl: `यो वर्ष (${dig(curBSYear)})` },
+        { y: curBSYear + 1, lbl: `आउने वर्ष (${dig(curBSYear + 1)})` }
+      ].map(({ y, lbl }) =>
+        `<button type="button" class="sohra-year-btn${activeSohraYear === y ? " active" : ""}" data-syear="${y}">${lbl}</button>`
+      ).join("");
+
+      const countsPillsHtml = [
+        `<button type="button" class="sohra-count-chip${activeTithiFilter === "all" ? " active" : ""}" data-stithi="all">सबै (${dig(filteredSohra.length)})</button>`,
+        ...sohraDayOpts
+          .filter(n => sohraCountByDisp.has(n))
+          .map(n => {
+            const nm = n === 30 ? "औँसी" : ((P.TITHI && P.TITHI[n - 1]) || "");
+            const cnt = sohraCountByDisp.get(n) || 0;
+            return `<button type="button" class="sohra-count-chip${String(activeTithiFilter) === String(n) ? " active" : ""}" data-stithi="${n}">${esc(nm)}: <strong>${dig(cnt)}</strong></button>`;
+          })
+      ].join("");
+
+      bodyHtml = `
+        <div class="sohra-top-bar">
+          <div class="sohra-year-bar" role="group" aria-label="सोह्र श्राद्ध वर्ष">${yearBtnsHtml}</div>
+          <div class="sohra-legend">
+            <span class="sohra-leg-item is-green">● आउन बाँकी / आज</span>
+            <span class="sohra-leg-item is-yellow">● तिथि सकिएको</span>
+            <span class="sohra-leg-item is-red">● मघा तिथि (वर्जित)</span>
+          </div>
+        </div>
+        <div class="sohra-counts-strip" aria-label="तिथि अनुसार संख्या">${countsPillsHtml}</div>
+        ${visibleSohra.length
+          ? `<div class="notif-list">
+               ${visibleSohra.map(ev => {
+                 const bs = ev.day.bs;
+                 const bsDateStr = bs
+                   ? `${dig(ev.year)} ${bs.monthName} ${dig(bs.gate)}, ${P.WEEK[ev.day.wd]}`
+                   : "";
+                 const originText = `एकोद्दिष्ट: ${ev.annualLabel}`;
+                 const fromTithiName = ev.isPurnima
+                   ? "पूर्णिमा"
+                   : (ev.defaultDispNo === 30 ? "औँसी" : ((P.TITHI && P.TITHI[ev.defaultDispNo - 1]) || ""));
+                 const toTithiName = ev.dispNo === 30 ? "औँसी" : ((P.TITHI && P.TITHI[ev.dispNo - 1]) || "");
+                 const stateCls = ev.daysLeft < 0 ? " is-past-yellow" : " is-active-green";
+                 return `<article class="notif-card js-yj-row${stateCls}${ev.isMagha ? " is-magha-warn" : ""}" data-yidx="${ev.entryIndex}" data-rel="${esc(ev.rel)}" data-raw="${esc(ev.raw)}" role="button" tabindex="0" aria-label="${esc(ev.name)} — ${esc(ev.rel)} — ${esc(ev.tithiLabel)}">
+                   <div class="notif-line notif-line-1">
+                     <div class="notif-line1-main">
+                       <strong class="notif-tithi">${esc(ev.tithiLabel)}</strong>
+                       <span class="notif-date">${esc(bsDateStr)}</span>
+                     </div>
+                     <span class="notif-days">${sohraDaysBadgeHtml(ev.daysLeft)}</span>
                    </div>
-                   <span class="notif-days">${daysBadgeHtml(ev.daysLeft)}</span>
-                 </div>
-                 ${ev.isMagha ? `<div class="sohra-magha-alert">🔴 मघा तिथि — यो दिन श्राद्ध गर्न नमिल्ने (कृपया तिथि सार्नुहोस्)</div>` : ""}
-                 <div class="notif-line notif-line-2">
-                   <span class="notif-name">${esc(ev.name)}</span>
-                 </div>
-                 <div class="notif-line notif-line-3">
-                   <span class="notif-rel-prefix">कसको तिथि:</span>
-                   <span class="rel-tag">${esc(ev.rel)}</span>
-                   <span class="rule-note">(${esc(originText)})</span>
-                   ${ev.isMoved ? `<span class="sohra-moved-pill">${esc(fromTithiName)} → ${esc(toTithiName)}मा सारिएको</span>` : ""}
-                 </div>
-                 <div class="sohra-move-row">
-                   <label class="sohra-move-label">तिथि सार्नुहोस्:
-                     <select class="sohra-move-sel js-sohra-move" data-idx="${ev.entryIndex}" aria-label="सोह्र श्राद्ध तिथि सार्नुहोस्">
-                       ${sohraOptionsHtml(ev.dispNo, ev.defaultDispNo, ev.isMoved)}
-                     </select>
-                   </label>
-                 </div>
-               </article>`;
-             }).join("")}
-           </div>`
-        : `<div class="placeholder-box">सोह्र श्राद्धका लागि पुरुष (पिता) वा महिला (पति) को मान्य तिथि भेटिएन।</div>`;
+                   ${ev.isMagha ? `<div class="sohra-magha-alert">🔴 मघा तिथि — यो दिन श्राद्ध गर्न नमिल्ने (कृपया तिथि सार्नुहोस्)</div>` : ""}
+                   <div class="notif-line notif-line-2">
+                     <span class="notif-name">${esc(ev.name)}</span>
+                   </div>
+                   <div class="notif-line notif-line-3">
+                     <span class="notif-rel-prefix">कसको तिथि:</span>
+                     <span class="rel-tag">${esc(ev.rel)}</span>
+                     <span class="rule-note">(${esc(originText)})</span>
+                     ${ev.isMoved ? `<span class="sohra-moved-pill">${esc(fromTithiName)} → ${esc(toTithiName)}मा सारिएको</span>` : ""}
+                   </div>
+                   <div class="sohra-move-row">
+                     <label class="sohra-move-label">तिथि सार्नुहोस्:
+                       <select class="sohra-move-sel js-sohra-move" data-idx="${ev.entryIndex}" aria-label="सोह्र श्राद्ध तिथि सार्नुहोस्">
+                         ${sohraOptionsHtml(ev.dispNo, ev.defaultDispNo, ev.isMoved)}
+                       </select>
+                     </label>
+                   </div>
+                 </article>`;
+               }).join("")}
+             </div>`
+          : `<div class="placeholder-box">सोह्र श्राद्धका लागि पुरुष (पिता) वा महिला (पति) को मान्य तिथि भेटिएन।</div>`}`;
     } else {
       bodyHtml = filteredEntries.length
         ? `<div class="yj-cards">
@@ -1024,6 +1087,19 @@ function renderYajmanTab() {
   renderYajmanBody();
 
   listContainer.addEventListener("click", e => {
+    const yearBtn = e.target.closest(".sohra-year-btn");
+    if (yearBtn) {
+      yajmanState.sohraYear = parseInt(yearBtn.dataset.syear, 10) || curBSYear;
+      yajmanState.sohraTithi = "all";
+      renderYajmanTab();
+      return;
+    }
+    const chipBtn = e.target.closest(".sohra-count-chip");
+    if (chipBtn) {
+      yajmanState.sohraTithi = chipBtn.dataset.stithi || "all";
+      renderYajmanBody();
+      return;
+    }
     const editBtn = e.target.closest(".js-edit-yj");
     if (editBtn) { openYajmanModal(+editBtn.dataset.idx); return; }
     const delBtn = e.target.closest(".js-del-yj");

@@ -413,6 +413,47 @@ button:disabled{opacity:.45;cursor:not-allowed}
   background:#fff;color:#1c1610;font-size:.78rem !important;font-weight:700;
   min-height:30px !important;cursor:pointer;max-width:100%;
 }
+.sohra-top-bar{
+  display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;
+  margin-bottom:8px;
+}
+.sohra-year-bar{display:flex;flex-wrap:wrap;gap:6px}
+.sohra-year-btn{
+  font:inherit;padding:5px 11px;border-radius:8px;border:1.5px solid #cbb99e;
+  background:#fffdf8;color:#3d1010;font-weight:700;font-size:.8rem;cursor:pointer;
+}
+.sohra-year-btn.active{background:#7c1919;color:#fff;border-color:#7c1919}
+.sohra-legend{display:flex;flex-wrap:wrap;gap:10px;font-size:.76rem;font-weight:700}
+.sohra-leg-item.is-green{color:#1b5e20}
+.sohra-leg-item.is-yellow{color:#8d6e00}
+.sohra-leg-item.is-red{color:#c62828}
+.sohra-counts-strip{
+  display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px;
+  padding:8px 10px;background:#faf4e7;border:1px solid #e0d2b8;border-radius:10px;
+}
+.sohra-count-chip{
+  font:inherit;padding:4px 9px;border-radius:999px;border:1px solid #d5c1a1;
+  background:#fff;color:#3a2818;font-size:.76rem;font-weight:700;cursor:pointer;
+}
+.sohra-count-chip.active{background:#5c1111;color:#fff;border-color:#5c1111}
+.notif-card.is-active-green{
+  background:linear-gradient(180deg,#f3fbf4 0%,#e6f6e9 100%);
+  border-color:#81c784;border-left-color:#2e7d32;color:#102a14;
+}
+.notif-card.is-active-green .notif-tithi,
+.notif-card.is-active-green .notif-name{color:#0b3d14}
+.notif-card.is-active-green .notif-date,
+.notif-card.is-active-green .rule-note{color:#1d4d25}
+.sohra-active-pill{background:#2e7d32;color:#fff}
+.notif-card.is-past-yellow{
+  background:linear-gradient(180deg,#fffdf0 0%,#fff6cc 100%);
+  border-color:#e0c15a;border-left-color:#c79100;color:#2b2100;
+}
+.notif-card.is-past-yellow .notif-tithi,
+.notif-card.is-past-yellow .notif-name{color:#3a2800}
+.notif-card.is-past-yellow .notif-date,
+.notif-card.is-past-yellow .rule-note{color:#4d3800}
+.sohra-past-pill{background:#f9a825;color:#211700}
 
 table.yj-table{width:100%;border-collapse:collapse;font-size:.88rem;color:#111;min-width:820px}
 table.yj-table th,table.yj-table td{border-bottom:1px solid #e4dccb;padding:9px 11px;text-align:left;vertical-align:top}
