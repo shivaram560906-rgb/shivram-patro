@@ -74,6 +74,8 @@ const detailModalBody = document.getElementById("detailModalBody");
 const closeDetailBtn = document.getElementById("closeDetailBtn");
 const detailCloseBtn = document.getElementById("detailCloseBtn");
 const detailEditBtn = document.getElementById("detailEditBtn");
+const detailExportImgBtn = document.getElementById("detailExportImgBtn");
+const detailExportPdfBtn = document.getElementById("detailExportPdfBtn");
 const jsonImportInput = document.getElementById("jsonImportInput");
 const gotraImportInput = document.getElementById("gotraImportInput");
 const notifBanner = document.getElementById("notifBanner");
@@ -1233,6 +1235,8 @@ function renderYajmanTab() {
 }
 
 let activeDetailIdx = -1;
+let activeDetailOpts = {};
+let activeDetailPanchangIdx = -1;
 
 function detailLineageCellHtml(row) {
   const r = row || {};
@@ -1490,6 +1494,8 @@ function openYajmanDetailModal(idx, opts) {
   if (!entry || !detailModalEl) return;
   opts = opts || {};
   activeDetailIdx = idx;
+  activeDetailOpts = opts;
+  activeDetailPanchangIdx = -1;
   syncAppViewport();
   const view = FAM ? FAM.buildFamilyView(entry) : {
     name: entry["नाम"] || "नाम नभएको",
@@ -1565,6 +1571,7 @@ function openYajmanDetailModal(idx, opts) {
       const idxTab = +btn.dataset.pchangIdx;
       const chosen = tithiInfos[idxTab];
       if (!chosen) return;
+      activeDetailPanchangIdx = idxTab;
       detailModalBody.querySelectorAll(".detail-pchang-tab").forEach(b => {
         const active = b === btn;
         b.classList.toggle("active", active);
@@ -1587,6 +1594,673 @@ function openYajmanDetailModal(idx, opts) {
 function closeDetailModal() {
   if (detailModalEl) detailModalEl.hidden = true;
   document.body.classList.remove("modal-open");
+}
+
+// ================== यजमान पूरा विवरण इमेज (PNG) र PDF निर्यात ==================
+function splitGraphemes(str) {
+  const s = String(str || "");
+  if (typeof Intl !== "undefined" && typeof Intl.Segmenter === "function") {
+    const seg = new Intl.Segmenter("ne", { granularity: "grapheme" });
+    return Array.from(seg.segment(s), x => x.segment);
+  }
+  return Array.from(s);
+}
+
+function wrapCanvasText(ctx, text, maxW, font) {
+  const src = String(text || "").replace(/\s+/g, " ").trim();
+  if (!src) return [];
+  ctx.save();
+  if (font) ctx.font = font;
+  const words = src.split(" ");
+  const lines = [];
+  let cur = "";
+  for (const w of words) {
+    const test = cur ? `${cur} ${w}` : w;
+    if (ctx.measureText(test).width <= maxW) {
+      cur = test;
+    } else {
+      if (cur) lines.push(cur);
+      if (ctx.measureText(w).width <= maxW) {
+        cur = w;
+      } else {
+        // धेरै लामो शब्द भए अक्षर-समूह (grapheme) अनुसार तोड्ने
+        let part = "";
+        for (const ch of splitGraphemes(w)) {
+          if (ctx.measureText(part + ch).width <= maxW) part += ch;
+          else { if (part) lines.push(part); part = ch; }
+        }
+        cur = part;
+      }
+    }
+  }
+  if (cur) lines.push(cur);
+  ctx.restore();
+  return lines;
+}
+
+function drawRoundedRect(ctx, x, y, w, h, r, fill, stroke, lineW) {
+  const rad = Math.max(0, Math.min(r, w / 2, h / 2));
+  ctx.beginPath();
+  ctx.moveTo(x + rad, y);
+  ctx.lineTo(x + w - rad, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + rad);
+  ctx.lineTo(x + w, y + h - rad);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - rad, y + h);
+  ctx.lineTo(x + rad, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - rad);
+  ctx.lineTo(x, y + rad);
+  ctx.quadraticCurveTo(x, y, x + rad, y);
+  ctx.closePath();
+  if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+  if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = lineW || 1; ctx.stroke(); }
+}
+
+function buildYajmanExportModel(idx) {
+  const entry = yajmanList[idx];
+  if (!entry) return null;
+  const view = FAM ? FAM.buildFamilyView(entry) : {
+    name: entry["नाम"] || "नाम नभएको",
+    gotra: entry["गोत्र१"] || "",
+    phone: entry["मोबाईल नम्बर"] || "",
+    address: entry["ठेगाना"] || "",
+    matriGotra: entry["गोत्र२"] || "",
+    familyGroups: [],
+    notes: entry["अन्य"] || ""
+  };
+  const today = new Date();
+  const tithis = extractEntryTithis(entry);
+  const tithiInfos = tithis.map(it => {
+    const pt = P.parseTithiText(it.raw);
+    const up = pt.ok ? P.nextUpcomingShraddha(pt, today) : null;
+    const panchang = up ? detailPanchangForUp(up, pt) : null;
+    return { ...it, pt, up, panchang };
+  }).filter(it => String(it.raw || "").trim() !== "");
+
+  // सक्रिय पञ्चाङ्ग (यदि नोटिफिकेसनबाट खुलेको वा आजको हो वा प्रयोगकर्ताले ट्याब छानेको छ भने मात्र)
+  let panchangBlock = null;
+  let chosenInfo = null;
+  if (activeDetailPanchangIdx >= 0 && tithiInfos[activeDetailPanchangIdx] && tithiInfos[activeDetailPanchangIdx].panchang) {
+    chosenInfo = tithiInfos[activeDetailPanchangIdx];
+  } else if (activeDetailOpts && activeDetailOpts.source === "notification") {
+    chosenInfo = tithiInfos.find(x => x.rel === activeDetailOpts.rel && x.raw === activeDetailOpts.raw && x.panchang)
+      || tithiInfos.find(x => x.panchang) || null;
+  } else {
+    chosenInfo = tithiInfos.find(x => x.up && x.up.daysLeft === 0 && x.panchang) || null;
+  }
+  if (chosenInfo && chosenInfo.up && chosenInfo.panchang) {
+    const up = chosenInfo.up;
+    const bs = up.day.bs;
+    const dateStr = bs
+      ? `${dig(up.year)} ${bs.monthName} ${dig(bs.gate)}, ${P.WEEK[up.day.wd]}`
+      : `${dig(up.day.y)}-${dig(up.day.m)}-${dig(up.day.d)}`;
+    panchangBlock = {
+      title: up.daysLeft === 0 ? "आजको श्राद्ध पञ्चाङ्ग" : "श्राद्ध दिनको पञ्चाङ्ग",
+      rel: shortTithiRelLabel(chosenInfo.rel),
+      tithiLabel: chosenInfo.pt && chosenInfo.pt.ok ? chosenInfo.pt.label : chosenInfo.raw,
+      dateStr,
+      line: chosenInfo.panchang.fields.map(([k, v]) => `${k}: ${v}`).join(", ")
+    };
+  }
+
+  const filledTithis = tithiInfos.map(info => {
+    const label = info.pt && info.pt.ok ? info.pt.label : (info.raw || "");
+    let dateText = "";
+    if (info.up && info.up.day && info.up.day.bs) {
+      const up = info.up;
+      const bs = up.day.bs;
+      const dStr = `${dig(up.year)} ${bs.monthName} ${dig(bs.gate)}, ${P.WEEK[up.day.wd]}`;
+      dateText = `${dStr} (${up.daysLeft === 0 ? "आज" : `${dig(up.daysLeft)} दिन बाँकी`})`;
+    }
+    return {
+      rel: String(info.rel || "तिथि").trim(),
+      label: String(label).trim(),
+      dateText
+    };
+  });
+
+  const titleById = {};
+  if (FAM && Array.isArray(FAM.FAMILY_GROUP_DEFS)) {
+    FAM.FAMILY_GROUP_DEFS.forEach(d => { titleById[d.id] = d.title; });
+  }
+  if (FAM && FAM.PATI_VANSH_GROUP_DEF) {
+    titleById[FAM.PATI_VANSH_GROUP_DEF.id] = FAM.PATI_VANSH_GROUP_DEF.title;
+  }
+
+  const filledGroups = [];
+  for (const g of (view.familyGroups || [])) {
+    const cleanRows = [];
+    for (const row of (g.rows || [])) {
+      const leftNames = row && row.left
+        ? ((Array.isArray(row.left.names) && row.left.names.length ? row.left.names : [row.left.name]).filter(Boolean))
+        : [];
+      const rightNames = row && row.right
+        ? ((Array.isArray(row.right.names) && row.right.names.length ? row.right.names : [row.right.name]).filter(Boolean))
+        : [];
+      if (!leftNames.length && !rightNames.length) continue;
+      cleanRows.push({
+        left: leftNames.length ? { rel: (row.left.relation || "").trim(), name: leftNames.join(", ") } : null,
+        right: rightNames.length ? { rel: (row.right.relation || "").trim(), name: rightNames.join(", ") } : null
+      });
+    }
+    if (!cleanRows.length) continue;
+    filledGroups.push({
+      id: g.id || "",
+      title: g.title || titleById[g.id] || "",
+      gotra: String(g.gotra || "").trim(),
+      hasPairCols: cleanRows.some(r => Boolean(r.right)),
+      rows: cleanRows
+    });
+  }
+
+  const tToday = findTodayTarget();
+  const exportDateStr = (tToday && tToday.todayRow && tToday.todayRow.bs)
+    ? `${dig(tToday.year)} ${tToday.todayRow.bs.monthName} ${dig(tToday.todayRow.bs.gate)}`
+    : "";
+
+  return {
+    name: String(view.name || "यजमान").trim(),
+    gotra: String(view.gotra || "").trim(),
+    matriGotra: (view.matriGotra && view.matriGotra !== view.gotra) ? String(view.matriGotra).trim() : "",
+    address: view.address ? dig(String(view.address).trim()) : "",
+    phone: view.phone ? dig(String(view.phone).trim()) : "",
+    panchangBlock,
+    tithis: filledTithis,
+    groups: filledGroups,
+    notes: view.notes ? dig(String(view.notes).trim()) : "",
+    exportDateStr
+  };
+}
+
+function buildPdfFromJpegs(pages) {
+  const enc = new TextEncoder();
+  const parts = [];
+  let offset = 0;
+  const pushStr = s => { const b = enc.encode(s); parts.push(b); offset += b.length; };
+  const pushBytes = b => { parts.push(b); offset += b.length; };
+
+  pushStr("%PDF-1.4\n");
+  pushBytes(new Uint8Array([0x25, 0xE2, 0xE3, 0xCF, 0xD3, 0x0A]));
+  const offsets = [0];
+  const ptW = 595.28;
+  const ptH = 841.89;
+  const kids = pages.map((_, i) => `${3 + i * 3} 0 R`).join(" ");
+
+  offsets[1] = offset;
+  pushStr("1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n");
+
+  offsets[2] = offset;
+  pushStr(`2 0 obj\n<< /Type /Pages /Kids [${kids}] /Count ${pages.length} >>\nendobj\n`);
+
+  pages.forEach((p, i) => {
+    const pageId = 3 + i * 3;
+    const imgId = 4 + i * 3;
+    const contId = 5 + i * 3;
+    const content = `q ${ptW.toFixed(2)} 0 0 ${ptH.toFixed(2)} 0 0 cm /Im${i} Do Q\n`;
+
+    offsets[pageId] = offset;
+    pushStr(`${pageId} 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${ptW.toFixed(2)} ${ptH.toFixed(2)}] /Resources << /XObject << /Im${i} ${imgId} 0 R >> >> /Contents ${contId} 0 R >>\nendobj\n`);
+
+    offsets[imgId] = offset;
+    pushStr(`${imgId} 0 obj\n<< /Type /XObject /Subtype /Image /Width ${p.width} /Height ${p.height} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${p.bytes.length} >>\nstream\n`);
+    pushBytes(p.bytes);
+    pushStr("\nendstream\nendobj\n");
+
+    offsets[contId] = offset;
+    pushStr(`${contId} 0 obj\n<< /Length ${content.length} >>\nstream\n${content}endstream\nendobj\n`);
+  });
+
+  const xrefPos = offset;
+  const totalObjs = 3 + pages.length * 3;
+  pushStr(`xref\n0 ${totalObjs}\n0000000000 65535 f \n`);
+  for (let id = 1; id < totalObjs; id++) {
+    pushStr(`${String(offsets[id]).padStart(10, "0")} 00000 n \n`);
+  }
+  pushStr(`trailer\n<< /Size ${totalObjs} /Root 1 0 R >>\nstartxref\n${xrefPos}\n%%EOF`);
+  return new Blob(parts, { type: "application/pdf" });
+}
+
+function renderYajmanExportPages(model, mode) {
+  const W = 1240;
+  const PAGE_H = 1754;
+  const PAD_X = 48;
+  const PAD_TOP = 42;
+  const PAD_BOT = mode === "pdf" ? 72 : 60;
+  const CW = W - PAD_X * 2;
+  const FONT_SERIF = '"Noto Serif Devanagari", "Noto Sans Devanagari", serif';
+  const FONT_SANS = '"Noto Sans Devanagari", "Noto Serif Devanagari", sans-serif';
+
+  const probeCanvas = document.createElement("canvas");
+  probeCanvas.width = 4;
+  probeCanvas.height = 4;
+  const mctx = probeCanvas.getContext("2d");
+
+  const blocks = [];
+
+  // १. हेडर कार्ड (नाम, गोत्र, ठेगाना, सम्पर्क — भरिएको मात्र)
+  {
+    const fBrand = `700 18px ${FONT_SANS}`;
+    const fName = `800 40px ${FONT_SERIF}`;
+    const fBadge = `700 20px ${FONT_SANS}`;
+    const fContact = `700 22px ${FONT_SANS}`;
+    const nameLines = wrapCanvasText(mctx, model.name, CW - 64, fName);
+    const pills = [];
+    if (model.gotra) pills.push(model.gotra);
+    if (model.matriGotra) pills.push(`मावली: ${model.matriGotra}`);
+    const contactParts = [];
+    if (model.address) contactParts.push(`ठेगाना: ${model.address}`);
+    if (model.phone) contactParts.push(`सम्पर्क: ${model.phone}`);
+    const contactLines = contactParts.length
+      ? wrapCanvasText(mctx, contactParts.join("   |   "), CW - 64, fContact)
+      : [];
+
+    let h = 24 + 26 + nameLines.length * 50;
+    if (pills.length) h += 46;
+    if (contactLines.length) h += 14 + contactLines.length * 32;
+    h += 24;
+
+    blocks.push({
+      height: h,
+      draw(ctx, y) {
+        const grad = ctx.createLinearGradient(PAD_X, y, PAD_X + CW, y + h);
+        grad.addColorStop(0, "#5c1111");
+        grad.addColorStop(0.6, "#7c1919");
+        grad.addColorStop(1, "#8f2a1f");
+        drawRoundedRect(ctx, PAD_X, y, CW, h, 18, grad, null, 0);
+
+        let cy = y + 24;
+        ctx.fillStyle = "#ffe0b2";
+        ctx.font = fBrand;
+        ctx.textBaseline = "top";
+        ctx.fillText("ॐ  शिवराम पञ्चाङ्गम् · यजमान विवरण", PAD_X + 30, cy);
+        cy += 30;
+
+        ctx.fillStyle = "#ffffff";
+        ctx.font = fName;
+        for (const ln of nameLines) {
+          ctx.fillText(ln, PAD_X + 30, cy);
+          cy += 50;
+        }
+
+        if (pills.length) {
+          cy += 4;
+          let px = PAD_X + 30;
+          ctx.font = fBadge;
+          for (const pText of pills) {
+            const tw = Math.ceil(ctx.measureText(pText).width);
+            const pw = tw + 28;
+            if (px + pw > PAD_X + CW - 30) { px = PAD_X + 30; cy += 42; }
+            drawRoundedRect(ctx, px, cy, pw, 34, 17, "rgba(255,224,178,0.18)", "rgba(255,224,178,0.6)", 1.5);
+            ctx.fillStyle = "#ffe6c2";
+            ctx.fillText(pText, px + 14, cy + 6);
+            px += pw + 10;
+          }
+          cy += 42;
+        }
+
+        if (contactLines.length) {
+          cy += 8;
+          ctx.fillStyle = "#f7e8d4";
+          ctx.font = fContact;
+          for (const ln of contactLines) {
+            ctx.fillText(ln, PAD_X + 30, cy);
+            cy += 32;
+          }
+        }
+      }
+    });
+  }
+
+  // २. सक्रिय पञ्चाङ्ग कार्ड (यदि खुला छ भने मात्र)
+  if (model.panchangBlock) {
+    const pb = model.panchangBlock;
+    const fTitle = `800 24px ${FONT_SERIF}`;
+    const fMeta = `700 20px ${FONT_SANS}`;
+    const fLine = `800 22px ${FONT_SANS}`;
+    const lineLines = wrapCanvasText(mctx, pb.line, CW - 76, fLine);
+    const metaStr = `${pb.rel} · ${pb.tithiLabel} · श्राद्ध दिन: ${pb.dateStr}`;
+    const metaLines = wrapCanvasText(mctx, metaStr, CW - 76, fMeta);
+    const h = 22 + 34 + 12 + metaLines.length * 28 + 10 + lineLines.length * 34 + 22;
+
+    blocks.push({
+      height: h,
+      draw(ctx, y) {
+        drawRoundedRect(ctx, PAD_X, y, CW, h, 14, "#fffdf8", "#d8c8ad", 1.5);
+        drawRoundedRect(ctx, PAD_X, y, 7, h, 3, "#c48a2c", null, 0);
+        let cy = y + 20;
+        ctx.fillStyle = "#5c1111";
+        ctx.font = fTitle;
+        ctx.textBaseline = "top";
+        ctx.fillText(pb.title, PAD_X + 26, cy);
+        cy += 36;
+
+        const innerH = 12 + metaLines.length * 28 + 10 + lineLines.length * 34 + 12;
+        drawRoundedRect(ctx, PAD_X + 24, cy, CW - 48, innerH, 10, "#faf4e7", "#e0d2b8", 1);
+        let iy = cy + 12;
+        ctx.fillStyle = "#5c1111";
+        ctx.font = fMeta;
+        for (const ln of metaLines) { ctx.fillText(ln, PAD_X + 38, iy); iy += 28; }
+        iy += 8;
+        ctx.fillStyle = "#2a1a10";
+        ctx.font = fLine;
+        for (const ln of lineLines) { ctx.fillText(ln, PAD_X + 38, iy); iy += 34; }
+      }
+    });
+  }
+
+  // ३. श्राद्ध तिथि विवरण (केवल भरिएका तिथिहरू मात्र)
+  if (model.tithis.length) {
+    const fTitle = `800 24px ${FONT_SERIF}`;
+    const fRel = `800 20px ${FONT_SANS}`;
+    const fVal = `800 22px ${FONT_SANS}`;
+
+    const tRows = model.tithis.map(t => {
+      const relLines = wrapCanvasText(mctx, t.rel, 230, fRel);
+      const textStr = t.dateText ? `${t.label}  —  ${t.dateText}` : t.label;
+      const valLines = wrapCanvasText(mctx, textStr, CW - 340, fVal);
+      const rh = Math.max(46, relLines.length * 28 + 18, valLines.length * 30 + 18);
+      return { ...t, relLines, valLines, rh };
+    });
+
+    const totalTHeight = 20 + 36 + 10 + tRows.reduce((s, r) => s + r.rh + 8, 0) + 12;
+    blocks.push({
+      height: totalTHeight,
+      draw(ctx, y) {
+        drawRoundedRect(ctx, PAD_X, y, CW, totalTHeight, 14, "#fffdf8", "#d8c8ad", 1.5);
+        drawRoundedRect(ctx, PAD_X, y, 7, totalTHeight, 3, "#7c1919", null, 0);
+        let cy = y + 20;
+        ctx.fillStyle = "#5c1111";
+        ctx.font = fTitle;
+        ctx.textBaseline = "top";
+        ctx.fillText("श्राद्ध तिथि विवरण", PAD_X + 26, cy);
+        cy += 40;
+
+        for (const r of tRows) {
+          drawRoundedRect(ctx, PAD_X + 24, cy, CW - 48, r.rh, 10, "#faf4e7", "#e0d2b8", 1);
+          ctx.fillStyle = "#5c1111";
+          ctx.font = fRel;
+          let ry = cy + 12;
+          for (const rln of r.relLines) {
+            ctx.fillText(rln, PAD_X + 40, ry);
+            ry += 28;
+          }
+
+          ctx.fillStyle = "#1c1610";
+          ctx.font = fVal;
+          let ly = cy + 11;
+          for (const ln of r.valLines) {
+            ctx.fillText(ln, PAD_X + 290, ly);
+            ly += 30;
+          }
+          cy += r.rh + 8;
+        }
+      }
+    });
+  }
+
+  // ४. पारिवारिक समूहहरू (भरेको विवरण मात्र, बायाँ-दायाँ जोडी कायम)
+  const fGroupTitle = `800 24px ${FONT_SERIF}`;
+  const fGroupGotra = `700 18px ${FONT_SANS}`;
+  const fCellRel = `700 17px ${FONT_SANS}`;
+  const fCellName = `800 22px ${FONT_SANS}`;
+
+  const measureSideLayout = (side, cellW) => {
+    if (!side) return null;
+    const rel = String(side.rel || "").trim();
+    const relLines = rel ? wrapCanvasText(mctx, rel, cellW - 28, fCellRel) : [];
+    const nameLines = wrapCanvasText(mctx, side.name, cellW - 28, fCellName);
+    const h = 10 + (relLines.length ? relLines.length * 22 + 4 : 0) + nameLines.length * 30 + 10;
+    return { relLines, nameLines, h };
+  };
+
+  const makeGroupBlock = (g, rowsSlice, isCont) => {
+    const innerW = CW - 48;
+    const colGap = 14;
+    const colW = g.hasPairCols ? (innerW - colGap) / 2 : innerW;
+    const rowLayouts = rowsSlice.map(r => {
+      const l = measureSideLayout(r.left, colW);
+      const ri = g.hasPairCols ? measureSideLayout(r.right, colW) : null;
+      const rh = Math.max(l ? l.h : 0, ri ? ri.h : 0, 50);
+      return { left: l, right: ri, rh };
+    });
+    const headH = 54;
+    const h = 18 + headH + rowLayouts.reduce((s, x) => s + x.rh + 10, 0) + 12;
+
+    const accentByGroup = {
+      pitri: "#7c1919",
+      matri: "#b3742a",
+      patiVansh: "#8e3b46",
+      husband: "#8e3b46",
+      swasur: "#9a5a24"
+    };
+    const accentColor = accentByGroup[g.id] || "#c48a2c";
+    const titleStr = isCont ? `${g.title} (क्रमशः)` : g.title;
+
+    return {
+      height: h,
+      draw(ctx, y) {
+        drawRoundedRect(ctx, PAD_X, y, CW, h, 14, "#fffdf8", "#d8c8ad", 1.5);
+        drawRoundedRect(ctx, PAD_X, y, 7, h, 3, accentColor, null, 0);
+
+        let cy = y + 18;
+        ctx.fillStyle = "#5c1111";
+        ctx.font = fGroupTitle;
+        ctx.textBaseline = "top";
+        ctx.fillText(titleStr, PAD_X + 26, cy);
+        const titleW = ctx.measureText(titleStr).width;
+
+        if (g.gotra) {
+          ctx.font = fGroupGotra;
+          const gw = Math.ceil(ctx.measureText(g.gotra).width) + 24;
+          const gx = Math.min(PAD_X + CW - 26 - gw, PAD_X + 26 + titleW + 16);
+          drawRoundedRect(ctx, gx, cy + 1, gw, 30, 15, "#f3e7d2", "#d8bf98", 1);
+          ctx.fillStyle = "#5c1111";
+          ctx.fillText(g.gotra, gx + 12, cy + 5);
+        }
+
+        ctx.strokeStyle = "#e6d8c0";
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(PAD_X + 24, cy + 40);
+        ctx.lineTo(PAD_X + CW - 24, cy + 40);
+        ctx.stroke();
+
+        cy += headH;
+
+        const drawCell = (cell, cx, cw, ch) => {
+          if (!cell) return;
+          drawRoundedRect(ctx, cx, cy, cw, ch, 10, "#faf4e7", "#e6d8c0", 1);
+          let ty = cy + 10;
+          if (cell.relLines.length) {
+            ctx.fillStyle = "#6c5b49";
+            ctx.font = fCellRel;
+            for (const ln of cell.relLines) { ctx.fillText(ln, cx + 14, ty); ty += 22; }
+            ty += 4;
+          }
+          ctx.fillStyle = "#1c1610";
+          ctx.font = fCellName;
+          for (const ln of cell.nameLines) { ctx.fillText(ln, cx + 14, ty); ty += 30; }
+        };
+
+        for (const rl of rowLayouts) {
+          drawCell(rl.left, PAD_X + 24, colW, rl.rh);
+          if (g.hasPairCols && rl.right) {
+            drawCell(rl.right, PAD_X + 24 + colW + colGap, colW, rl.rh);
+          }
+          cy += rl.rh + 10;
+        }
+      }
+    };
+  };
+
+  const maxPageBodyH = PAGE_H - PAD_TOP - PAD_BOT;
+  for (const g of model.groups) {
+    const fullBlock = makeGroupBlock(g, g.rows, false);
+    if (mode !== "pdf" || fullBlock.height <= maxPageBodyH) {
+      blocks.push(fullBlock);
+    } else {
+      // यदि एउटै समूह एक पृष्ठभन्दा लामो भएमा पङ्क्ति अनुसार सुरक्षित विभाजन
+      let slice = [];
+      let cont = false;
+      for (const r of g.rows) {
+        const test = makeGroupBlock(g, [...slice, r], cont);
+        if (slice.length && test.height > maxPageBodyH) {
+          blocks.push(makeGroupBlock(g, slice, cont));
+          slice = [r];
+          cont = true;
+        } else {
+          slice.push(r);
+        }
+      }
+      if (slice.length) blocks.push(makeGroupBlock(g, slice, cont));
+    }
+  }
+
+  // ५. अन्य विवरण (भरेको भए मात्र)
+  if (model.notes) {
+    const fNote = `700 20px ${FONT_SANS}`;
+    const noteLines = wrapCanvasText(mctx, `अन्य विवरण: ${model.notes}`, CW - 56, fNote);
+    const h = 18 + noteLines.length * 30 + 16;
+    blocks.push({
+      height: h,
+      draw(ctx, y) {
+        drawRoundedRect(ctx, PAD_X, y, CW, h, 12, "#fdf6e6", "#e4d2b0", 1.5);
+        drawRoundedRect(ctx, PAD_X, y, 6, h, 3, "#c48a2c", null, 0);
+        let cy = y + 18;
+        ctx.fillStyle = "#3a2f24";
+        ctx.font = fNote;
+        ctx.textBaseline = "top";
+        for (const ln of noteLines) { ctx.fillText(ln, PAD_X + 24, cy); cy += 30; }
+      }
+    });
+  }
+
+  const gap = 18;
+  const footText = `शिवराम पञ्चाङ्गम्${model.exportDateStr ? " · मिति: " + model.exportDateStr : ""}`;
+
+  if (mode === "image") {
+    const totalContentH = PAD_TOP + blocks.reduce((s, b) => s + b.height + gap, 0) + PAD_BOT;
+    const scale = totalContentH > 12000 ? 12000 / totalContentH : 1;
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.round(W * scale);
+    canvas.height = Math.round(totalContentH * scale);
+    const ctx = canvas.getContext("2d");
+    ctx.scale(scale, scale);
+
+    ctx.fillStyle = "#f4ecdc";
+    ctx.fillRect(0, 0, W, totalContentH);
+
+    let cy = PAD_TOP;
+    for (const b of blocks) {
+      b.draw(ctx, cy);
+      cy += b.height + gap;
+    }
+
+    ctx.fillStyle = "#5c5145";
+    ctx.font = `700 17px ${FONT_SANS}`;
+    ctx.textBaseline = "top";
+    ctx.fillText(footText, PAD_X, totalContentH - PAD_BOT + 18);
+    return [canvas];
+  }
+
+  // PDF पृष्ठ विभाजन (कुनै कार्ड बीचैमा नकाटिने गरी)
+  const pagesBlocks = [[]];
+  let curY = PAD_TOP;
+  const limitY = PAGE_H - PAD_BOT;
+  for (const b of blocks) {
+    if (pagesBlocks[pagesBlocks.length - 1].length > 0 && curY + b.height > limitY) {
+      pagesBlocks.push([]);
+      curY = PAD_TOP;
+    }
+    pagesBlocks[pagesBlocks.length - 1].push({ block: b, y: curY });
+    curY += b.height + gap;
+  }
+
+  return pagesBlocks.map((items, pageIdx) => {
+    const canvas = document.createElement("canvas");
+    canvas.width = W;
+    canvas.height = PAGE_H;
+    const ctx = canvas.getContext("2d");
+    ctx.fillStyle = "#f4ecdc";
+    ctx.fillRect(0, 0, W, PAGE_H);
+
+    for (const it of items) {
+      it.block.draw(ctx, it.y);
+    }
+
+    ctx.strokeStyle = "#d8c8ad";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(PAD_X, PAGE_H - PAD_BOT + 12);
+    ctx.lineTo(W - PAD_X, PAGE_H - PAD_BOT + 12);
+    ctx.stroke();
+
+    ctx.fillStyle = "#5c5145";
+    ctx.font = `700 17px ${FONT_SANS}`;
+    ctx.textBaseline = "top";
+    ctx.fillText(footText, PAD_X, PAGE_H - PAD_BOT + 22);
+    const pgLabel = `पृष्ठ ${dig(pageIdx + 1)} / ${dig(pagesBlocks.length)}`;
+    const pgW = ctx.measureText(pgLabel).width;
+    ctx.fillText(pgLabel, W - PAD_X - pgW, PAGE_H - PAD_BOT + 22);
+    return canvas;
+  });
+}
+
+function triggerBlobDownload(blob, filename) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
+}
+
+function canvasToBlobAsync(canvas, mime, quality) {
+  return new Promise((resolve, reject) => {
+    canvas.toBlob(b => (b ? resolve(b) : reject(new Error("Export failed"))), mime, quality);
+  });
+}
+
+async function exportActiveYajmanDetail(format) {
+  if (activeDetailIdx < 0 || !yajmanList[activeDetailIdx]) return;
+  const btn = format === "pdf" ? detailExportPdfBtn : detailExportImgBtn;
+  const origLabel = btn ? btn.textContent : "";
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = "बन्दैछ...";
+  }
+  try {
+    if (document.fonts && document.fonts.ready) {
+      await document.fonts.ready.catch(() => {});
+    }
+    const model = buildYajmanExportModel(activeDetailIdx);
+    if (!model) return;
+    const safeName = (model.name || "यजमान").replace(/[\\/:*?"<>|]/g, "_").trim() || "यजमान";
+
+    if (format === "image") {
+      const canvases = renderYajmanExportPages(model, "image");
+      const blob = await canvasToBlobAsync(canvases[0], "image/png");
+      triggerBlobDownload(blob, `${safeName}_विवरण.png`);
+    } else {
+      const canvases = renderYajmanExportPages(model, "pdf");
+      const jpegPages = [];
+      for (const c of canvases) {
+        const jBlob = await canvasToBlobAsync(c, "image/jpeg", 0.92);
+        const buf = await jBlob.arrayBuffer();
+        jpegPages.push({ bytes: new Uint8Array(buf), width: c.width, height: c.height });
+      }
+      const pdfBlob = buildPdfFromJpegs(jpegPages);
+      triggerBlobDownload(pdfBlob, `${safeName}_विवरण.pdf`);
+    }
+  } catch (err) {
+    alert("निर्यात गर्न सकिएन: " + (err && err.message ? err.message : "त्रुटि"));
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = origLabel;
+    }
+  }
 }
 
 function relationOptionList() {
@@ -3123,6 +3797,12 @@ if (detailEditBtn) {
     closeDetailModal();
     if (idx >= 0) openYajmanModal(idx);
   });
+}
+if (detailExportImgBtn) {
+  detailExportImgBtn.addEventListener("click", () => exportActiveYajmanDetail("image"));
+}
+if (detailExportPdfBtn) {
+  detailExportPdfBtn.addEventListener("click", () => exportActiveYajmanDetail("pdf"));
 }
 if (typeof document !== "undefined" && typeof document.addEventListener === "function") {
   document.addEventListener("keydown", e => {
