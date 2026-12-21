@@ -389,7 +389,8 @@
     "मातुल", "मातुलानी",
     "पितृश्वसा", "पितृश्वसापति",
     "मातृश्वसा", "मातृश्वसापति",
-    "श्वशुर", "श्वश्रू", "स्वसुर", "प्रश्वसुर", "बृद्ध प्रश्वसुर", "गुरु", "गुरुपत्नी",
+    "श्वशुर", "श्वश्रू", "प्रश्वसुर", "प्रश्वश्रू", "वृद्ध प्रश्वसुर", "वृद्ध प्रश्वश्रू",
+    "स्वसुर", "बृद्ध प्रश्वसुर", "गुरु", "गुरुपत्नी",
     "ज्येष्ठ भ्राता", "ज्येष्ठ भ्रातृपत्नी", "ज्येष्ठ भगिनी", "ज्येष्ठ भगिनीपति",
     "पुत्र", "पुत्री", "पत्नी", "पति", "भ्राता", "भगिनी",
     "भागिनेय", "भागिनेयी", "जामाता", "पुत्रवधू", "पौत्र", "पौत्री",
@@ -397,6 +398,31 @@
   ];
 
   const SPECIAL_RELATION_OPTIONS = RELATION_OPTIONS.slice();
+
+  const PATI_VANSH_GROUP_DEF = {
+    id: "patiVansh",
+    title: "पति तथा श्वसुर वंश (पतिको तीन पुस्ता)",
+    defaultGotraKey: "गोत्र१",
+    rows: [
+      { left: "पति", right: null },
+      { left: "श्वसुर", right: "श्वश्रू" },
+      { left: "प्रश्वसुर", right: "प्रश्वश्रू" },
+      { left: "वृद्ध प्रश्वसुर", right: "वृद्ध प्रश्वश्रू" }
+    ]
+  };
+
+  function inferEntryGender(entry) {
+    const e = entry || {};
+    const g = cleanText(e["लिङ्ग"] || "");
+    if (g === "महिला" || g === "पुरुष") return g;
+    const stored = Array.isArray(e["पारिवारिक समूह"]) ? e["पारिवारिक समूह"] : [];
+    const pv = stored.find(x => x && x.id === "patiVansh");
+    if (pv && Array.isArray(pv.rows) && pv.rows.some(r => (r && r.left && r.left.name) || (r && r.right && r.right.name))) {
+      return "महिला";
+    }
+    if (cleanText(e["पति"] || "")) return "महिला";
+    return "पुरुष";
+  }
 
   // ================== नयाँ समूहबद्ध पारिवारिक फारम / भ्यु ==================
   // प्रत्येक समूहमा एउटा गोत्र र तोकिएका जोडी-पङ्क्तिहरू हुन्छन्।
@@ -445,7 +471,7 @@
       title: "पितृश्वसा",
       defaultGotraKey: "गोत्र१",
       rows: [
-        { left: "पितृश्वसा", right: null, repeatable: true, plus: true }
+        { left: "पितृश्वसा", right: "सपत्नी", repeatable: true, plus: true }
       ]
     },
     {
@@ -453,7 +479,7 @@
       title: "मातृश्वसा",
       defaultGotraKey: "गोत्र२",
       rows: [
-        { left: "मातृश्वसा", right: null, repeatable: true, plus: true }
+        { left: "मातृश्वसा", right: "सपत्नी", repeatable: true, plus: true }
       ]
     },
     {
@@ -469,7 +495,7 @@
       title: "भगिनी",
       defaultGotraKey: "गोत्र१",
       rows: [
-        { left: "भगिनी", right: null, repeatable: true, plus: true }
+        { left: "भगिनी", right: "सपत्नी", repeatable: true, plus: true }
       ]
     },
     {
@@ -493,7 +519,7 @@
       title: "अन्य",
       defaultGotraKey: "",
       rows: [
-        { left: "अन्य", right: null, repeatable: true, plus: true }
+        { left: "अन्य", right: "सपत्नी", repeatable: true, plus: true }
       ]
     }
   ];
@@ -502,14 +528,17 @@
     "पिता", "माता", "प्रपिता", "प्रमाता", "बृद्ध प्रपिता", "बृद्ध प्रमाता",
     "मातामह", "मातामही", "प्रमातामह", "प्रमातामही", "बृद्ध मातामह", "बृद्ध मातामही",
     "ज्येष्ठ पितृव्य", "मध्यम पितृव्य", "कनिष्ठ पितृव्य",
-    "मातुल", "पितृश्वसा", "मातृश्वसा", "भ्राता", "भगिनी", "श्वशुर", "गुरु"
+    "मातुल", "पितृश्वसा", "मातृश्वसा", "भ्राता", "भगिनी",
+    "पति", "श्वशुर", "श्वश्रू", "प्रश्वसुर", "प्रश्वश्रू", "वृद्ध प्रश्वसुर", "वृद्ध प्रश्वश्रू",
+    "गुरु"
   ];
   const FAMILY_RELATION_OPTIONS = FAMILY_PRIMARY_OPTIONS
     .concat(RELATION_OPTIONS)
     .filter((v, i, arr) => v && arr.indexOf(v) === i);
-  const SPOUSE_RELATION_OPTIONS = ["सपत्नी", "पति", "पत्नी"];
+  const SPOUSE_RELATION_OPTIONS = ["सपत्नी", "पति", "पत्नी", "श्वश्रू", "प्रश्वश्रू", "वृद्ध प्रश्वश्रू"];
 
   function familyDefById(id) {
+    if (id === PATI_VANSH_GROUP_DEF.id) return PATI_VANSH_GROUP_DEF;
     return FAMILY_GROUP_DEFS.find(d => d.id === id) || null;
   }
 
@@ -571,7 +600,10 @@
     for (const g of stored) {
       if (g && typeof g === "object" && g.id) byId.set(g.id, g);
     }
-    return FAMILY_GROUP_DEFS.map(def => {
+    const defs = inferEntryGender(e) === "महिला"
+      ? [PATI_VANSH_GROUP_DEF, ...FAMILY_GROUP_DEFS]
+      : FAMILY_GROUP_DEFS;
+    return defs.map(def => {
       const sg = byId.get(def.id);
       const defaults = def.rows.map((r, i) => makeDefaultFamilyRow(r, i));
       const group = {
@@ -794,10 +826,13 @@
     const e = entry || {};
     if (Array.isArray(e["पारिवारिक समूह"])) return loadStoredFamilyGroups(e);
 
-    const groups = FAMILY_GROUP_DEFS.map(def => ({
+    const defs = inferEntryGender(e) === "महिला"
+      ? [PATI_VANSH_GROUP_DEF, ...FAMILY_GROUP_DEFS]
+      : FAMILY_GROUP_DEFS;
+    const groups = defs.map(def => ({
       id: def.id,
       title: def.title,
-      gotra: def.id === "pitri" || def.id === "matri" ? defaultGroupGotra(def, e) : "",
+      gotra: (def.id === "pitri" || def.id === "matri" || def.id === "patiVansh") ? defaultGroupGotra(def, e) : "",
       rows: def.rows.map((r, i) => makeDefaultFamilyRow(r, i))
     }));
     applyRelationRowsToFamilyGroups(groups, getBaseRelationRows(e));
@@ -1473,6 +1508,8 @@
     buildShraddhaNames,
     buildFamilyView,
     FAMILY_GROUP_DEFS,
+    PATI_VANSH_GROUP_DEF,
+    inferEntryGender,
     FAMILY_RELATION_OPTIONS,
     FAMILY_PRIMARY_OPTIONS,
     SPOUSE_RELATION_OPTIONS,

@@ -10,7 +10,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+Devanagari:wght@400;600;700;800&family=Noto+Sans+Devanagari:wght@400;600;700;800&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
 <noscript><link href="https://fonts.googleapis.com/css2?family=Noto+Serif+Devanagari:wght@400;600;700;800&family=Noto+Sans+Devanagari:wght@400;600;700;800&display=swap" rel="stylesheet"></noscript>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='30' fill='%237c1919'/%3E%3Ctext x='32' y='44' font-size='36' text-anchor='middle' fill='%23ffe0b2'%3E%E0%A5%90%3C/text%3E%3C/svg%3E">
-<link rel="stylesheet" href="style.css?v=20261219i">
+<link rel="stylesheet" href="style.css?v=20261221e">
 </head>
 <body>
 <div class="container">
@@ -123,6 +123,17 @@
     <form id="yajmanForm" class="modal-form" novalidate>
       <div class="modal-body">
       <input type="hidden" id="editIndex" value="-1">
+      <div class="yj-form-flags">
+        <div class="yj-gender-bar" role="radiogroup" aria-label="यजमानको लिङ्ग">
+          <span class="yj-gender-label">यजमानको लिङ्ग:</span>
+          <label class="yj-gender-opt"><input type="radio" name="yajmanGender" value="पुरुष" checked> पुरुष</label>
+          <label class="yj-gender-opt"><input type="radio" name="yajmanGender" value="महिला"> महिला</label>
+        </div>
+        <label class="yj-notif-toggle">
+          <input type="checkbox" id="fNotifEnabled" checked>
+          <span>🔔 श्राद्ध नोटिफिकेसन सक्रिय</span>
+        </label>
+      </div>
       <div class="form-grid yj-top-grid">
         <label>नाम *<input type="text" id="fName" required placeholder="नाम" autocomplete="off"></label>
         <label>गोत्र<input type="text" id="fGotra1" list="gotraOptions" placeholder="गोत्र" autocomplete="off"></label>
@@ -177,7 +188,7 @@
 <script src="engine.js?v=20261219a"></script>
 <script src="yajman_data.js?v=20261219a"></script>
 <script src="gotra_data.js?v=20261219a"></script>
-<script src="relations.js?v=20261219a"></script>
-<script src="app.js?v=20261219i"></script></script>
+<script src="relations.js?v=20261221c"></script>
+<script src="app.js?v=20261221g"></script></script></script>
 </body>
 </html>
