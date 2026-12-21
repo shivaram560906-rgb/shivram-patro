@@ -657,7 +657,8 @@ function pickSohraSourceTithi(entry) {
     : (entry && entry["लिङ्ग"] === "महिला" ? "महिला" : "पुरुष");
   const items = extractEntryTithis(entry);
   const targetRel = gender === "महिला" ? "पति" : "पिता";
-  const match = items.find(it => String(it.rel || "").trim() === targetRel);
+  const matchRe = gender === "महिला" ? /^पति(?:\s|$|\()/u : /^पिता(?:\s|$|\()/u;
+  const match = items.find(it => matchRe.test(String(it.rel || "").trim()));
   if (!match) return null;
   const parsed = P.parseTithiText(match.raw);
   if (!parsed || !parsed.ok) return null;
@@ -961,13 +962,13 @@ function renderYajmanTab() {
         return opts.join("");
       };
 
-      const yearBtnsHtml = [
-        { y: curBSYear - 1, lbl: `गत वर्ष (${dig(curBSYear - 1)})` },
-        { y: curBSYear, lbl: `यो वर्ष (${dig(curBSYear)})` },
-        { y: curBSYear + 1, lbl: `आउने वर्ष (${dig(curBSYear + 1)})` }
-      ].map(({ y, lbl }) =>
-        `<button type="button" class="sohra-year-btn${activeSohraYear === y ? " active" : ""}" data-syear="${y}">${lbl}</button>`
-      ).join("");
+      const minY = Math.min(2080, curBSYear - 2);
+      const maxY = Math.max(2100, curBSYear + 15);
+      const yearOptionsHtml = Array.from({ length: maxY - minY + 1 }, (_, i) => {
+        const y = minY + i;
+        const tag = y === curBSYear ? " — यो वर्ष" : "";
+        return `<option value="${y}"${y === activeSohraYear ? " selected" : ""}>वि.सं. ${dig(y)}${tag}</option>`;
+      }).join("");
 
       const countsPillsHtml = [
         `<button type="button" class="sohra-count-chip${activeTithiFilter === "all" ? " active" : ""}" data-stithi="all">सबै (${dig(filteredSohra.length)})</button>`,
@@ -982,7 +983,9 @@ function renderYajmanTab() {
 
       bodyHtml = `
         <div class="sohra-top-bar">
-          <div class="sohra-year-bar" role="group" aria-label="सोह्र श्राद्ध वर्ष">${yearBtnsHtml}</div>
+          <label class="sohra-year-label">वर्ष:
+            <select id="sohraYearSelect" class="sohra-year-select" aria-label="सोह्र श्राद्ध वर्ष">${yearOptionsHtml}</select>
+          </label>
           <div class="sohra-legend">
             <span class="sohra-leg-item is-green">● आउन बाँकी / आज</span>
             <span class="sohra-leg-item is-yellow">● तिथि सकिएको</span>
@@ -1087,13 +1090,6 @@ function renderYajmanTab() {
   renderYajmanBody();
 
   listContainer.addEventListener("click", e => {
-    const yearBtn = e.target.closest(".sohra-year-btn");
-    if (yearBtn) {
-      yajmanState.sohraYear = parseInt(yearBtn.dataset.syear, 10) || curBSYear;
-      yajmanState.sohraTithi = "all";
-      renderYajmanTab();
-      return;
-    }
     const chipBtn = e.target.closest(".sohra-count-chip");
     if (chipBtn) {
       yajmanState.sohraTithi = chipBtn.dataset.stithi || "all";
@@ -1125,6 +1121,13 @@ function renderYajmanTab() {
     }
   });
   listContainer.addEventListener("change", e => {
+    const yearSel = e.target.closest("#sohraYearSelect");
+    if (yearSel) {
+      yajmanState.sohraYear = parseInt(yearSel.value, 10) || curBSYear;
+      yajmanState.sohraTithi = "all";
+      renderYajmanTab();
+      return;
+    }
     const moveSel = e.target.closest(".js-sohra-move");
     if (!moveSel) return;
     const idx = +moveSel.dataset.idx;
@@ -1550,16 +1553,21 @@ function familyPrimaryOptions() {
 }
 
 function familySpouseOptions() {
-  if (FAM && Array.isArray(FAM.SPOUSE_RELATION_OPTIONS) && FAM.SPOUSE_RELATION_OPTIONS.length) return FAM.SPOUSE_RELATION_OPTIONS;
-  return ["सपत्नी", "पति", "पत्नी"];
+  const base = (FAM && Array.isArray(FAM.SPOUSE_RELATION_OPTIONS) && FAM.SPOUSE_RELATION_OPTIONS.length)
+    ? FAM.SPOUSE_RELATION_OPTIONS
+    : ["सपत्नी", "पति", "पत्नी"];
+  const all = familyPrimaryOptions();
+  return base.concat(all).filter((v, i, arr) => v && arr.indexOf(v) === i);
 }
 
 function relationOptionsHtml(selectedVal, options) {
   const list = (options || []).slice();
+  const hasVal = selectedVal != null;
   const val = String(selectedVal || "").trim();
   if (val && !list.includes(val)) list.unshift(val);
-  const effective = val || list[0] || "";
-  return list.map(o => `<option value="${esc(o)}"${o === effective ? " selected" : ""}>${esc(o)}</option>`).join("");
+  const effective = hasVal ? val : (list[0] || "");
+  return `<option value=""${effective === "" ? " selected" : ""}></option>` +
+    list.map(o => `<option value="${esc(o)}"${o === effective ? " selected" : ""}>${esc(o)}</option>`).join("");
 }
 
 function refreshGotraDatalist() {
@@ -1625,8 +1633,9 @@ function familyRowLeftPlaceholder(rel) {
 
 function familyRightCellHtml(relation, name, placeholder) {
   const ph = placeholder ? ` placeholder="${esc(placeholder)}"` : "";
+  const relVal = relation != null ? relation : "";
   return `<div class="fg-cell fg-cell-right">
-      <select class="fg-rel fg-spouse-rel" aria-label="सपत्नी">${relationOptionsHtml(relation || "सपत्नी", familySpouseOptions())}</select>
+      <select class="fg-rel fg-spouse-rel" aria-label="दायाँ नाता">${relationOptionsHtml(relVal, familySpouseOptions())}</select>
       <input type="text" class="fg-name fg-right-name" value="${esc(name || "")}"${ph} autocomplete="off">
     </div>`;
 }
@@ -1639,7 +1648,7 @@ function syncFamilyRowSpouseBox(groupId, rowEl) {
   let rightCell = rowEl.querySelector(".fg-cell-right");
   if (!rightCell) {
     const holder = document.createElement("div");
-    holder.innerHTML = familyRightCellHtml("सपत्नी", "", "सपत्नीको नाम");
+    holder.innerHTML = familyRightCellHtml("", "", "नाम");
     rightCell = holder.firstElementChild;
     const actions = rowEl.querySelector(".fg-row-actions");
     if (actions) rowEl.insertBefore(rightCell, actions);
@@ -1662,16 +1671,16 @@ function createFamilyRowEl(groupId, rowData) {
   const isOtherGroup = groupId === "other";
   const slot = Number.isInteger(rowData.slot) ? rowData.slot : 0;
   const baseDef = def && def.rows[slot] ? def.rows[slot] : null;
-  const leftRel = (rowData.left && rowData.left.relation) || "";
+  const leftRel = rowData.left ? (rowData.left.relation || "") : "";
   const needsSpouseBox = isOtherGroup && relationNeedsSpouseBox(leftRel);
   const hasRight = !!(rowData.right) || needsSpouseBox;
   const canPlus = !!(baseDef && baseDef.plus);
   const canRemove = !!rowData.added;
   const actionsHtml = `${canPlus ? `<button type="button" class="fg-plus" title="थप्नुहोस्" aria-label="थप्नुहोस्">+</button>` : ""}${canRemove ? `<button type="button" class="fg-remove" title="हटाउनुहोस्" aria-label="हटाउनुहोस्">✕</button>` : ""}`;
-  const rightRel = (rowData.right && rowData.right.relation) || "सपत्नी";
+  const rightRel = rowData.right ? (rowData.right.relation != null ? rowData.right.relation : "") : "";
   const rightName = (rowData.right && rowData.right.name) || "";
   const leftPh = isOtherGroup ? familyRowLeftPlaceholder(leftRel) : "";
-  const rightPh = isOtherGroup ? "सपत्नीको नाम" : "";
+  const rightPh = isOtherGroup ? "नाम" : "";
   const rowEl = document.createElement("div");
   rowEl.className = `fg-edit-row ${hasRight ? "has-right" : "no-right"}${actionsHtml ? " has-actions" : ""}`;
   rowEl.dataset.slot = String(slot);

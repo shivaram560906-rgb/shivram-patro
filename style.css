@@ -417,12 +417,13 @@ button:disabled{opacity:.45;cursor:not-allowed}
   display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;
   margin-bottom:8px;
 }
-.sohra-year-bar{display:flex;flex-wrap:wrap;gap:6px}
-.sohra-year-btn{
-  font:inherit;padding:5px 11px;border-radius:8px;border:1.5px solid #cbb99e;
-  background:#fffdf8;color:#3d1010;font-weight:700;font-size:.8rem;cursor:pointer;
+.sohra-year-label{
+  display:inline-flex;align-items:center;gap:6px;font-size:.84rem;font-weight:800;color:#5c1111;
 }
-.sohra-year-btn.active{background:#7c1919;color:#fff;border-color:#7c1919}
+.sohra-year-select{
+  font:inherit;padding:6px 10px;border-radius:8px;border:1.5px solid #cbb99e;
+  background:#fffdf8;color:#3d1010;font-weight:700;font-size:.86rem;cursor:pointer;
+}
 .sohra-legend{display:flex;flex-wrap:wrap;gap:10px;font-size:.76rem;font-weight:700}
 .sohra-leg-item.is-green{color:#1b5e20}
 .sohra-leg-item.is-yellow{color:#8d6e00}

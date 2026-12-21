@@ -404,7 +404,7 @@
     title: "पति तथा श्वसुर वंश (पतिको तीन पुस्ता)",
     defaultGotraKey: "गोत्र१",
     rows: [
-      { left: "पति", right: null },
+      { left: "पति", right: "" },
       { left: "श्वसुर", right: "श्वश्रू" },
       { left: "प्रश्वसुर", right: "प्रश्वश्रू" },
       { left: "वृद्ध प्रश्वसुर", right: "वृद्ध प्रश्वश्रू" }
@@ -471,7 +471,7 @@
       title: "पितृश्वसा",
       defaultGotraKey: "गोत्र१",
       rows: [
-        { left: "पितृश्वसा", right: "सपत्नी", repeatable: true, plus: true }
+        { left: "पितृश्वसा", right: "", repeatable: true, plus: true }
       ]
     },
     {
@@ -479,7 +479,7 @@
       title: "मातृश्वसा",
       defaultGotraKey: "गोत्र२",
       rows: [
-        { left: "मातृश्वसा", right: "सपत्नी", repeatable: true, plus: true }
+        { left: "मातृश्वसा", right: "", repeatable: true, plus: true }
       ]
     },
     {
@@ -495,7 +495,7 @@
       title: "भगिनी",
       defaultGotraKey: "गोत्र१",
       rows: [
-        { left: "भगिनी", right: "सपत्नी", repeatable: true, plus: true }
+        { left: "भगिनी", right: "", repeatable: true, plus: true }
       ]
     },
     {
@@ -519,7 +519,7 @@
       title: "अन्य",
       defaultGotraKey: "",
       rows: [
-        { left: "अन्य", right: "सपत्नी", repeatable: true, plus: true }
+        { left: "अन्य", right: "", repeatable: true, plus: true }
       ]
     }
   ];
@@ -557,7 +557,7 @@
       slot,
       added: false,
       left: { relation: defRow.left, name: "" },
-      right: defRow.right ? { relation: defRow.right, name: "" } : null
+      right: defRow.right != null ? { relation: defRow.right, name: "" } : null
     };
   }
 
@@ -568,20 +568,23 @@
     const defRow = def.rows[slot] || def.rows[0];
     const leftSrc = src.left && typeof src.left === "object" ? src.left : {};
     const rightSrc = src.right && typeof src.right === "object" ? src.right : null;
-    const rawLeftRel = cleanText(leftSrc.relation || "") || defRow.left || "";
+    const hasStoredLeftRel = Object.prototype.hasOwnProperty.call(leftSrc, "relation");
+    const rawLeftRel = hasStoredLeftRel ? cleanText(leftSrc.relation || "") : (defRow.left || "");
     // पुराना/नेपाली नाता नाम र "अन्य" समूहका स्वसुर alias लाई canonical संस्कृत नातामा ल्याउने
-    const leftRel = def.id === "other"
+    const leftRel = !rawLeftRel ? "" : (def.id === "other"
       ? (swasurCanonicalRelation(rawLeftRel) || canonicalRelationLabel(rawLeftRel))
-      : canonicalRelationLabel(rawLeftRel);
+      : canonicalRelationLabel(rawLeftRel));
     const leftName = normalizeNameList(leftSrc.name || "");
     // नियमित समूहमा दायाँ साथी पहिले नै निर्धारित हुन्छ; "अन्य" समूहमा स्वसुर-वंश छान्दा
     // (वा पहिले नै सुरक्षित भएको खण्ड भए) सपत्नीको खण्ड पनि सुरक्षित राख्ने
     const hasStoredRight = !!rightSrc && (!!cleanText(rightSrc.relation || "") || !!cleanText(rightSrc.name || ""));
-    const needsRight = !!defRow.right || hasStoredRight || (def.id === "other" && relationNeedsSpouse(leftRel));
+    const needsRight = defRow.right != null || hasStoredRight || (def.id === "other" && relationNeedsSpouse(leftRel));
     let right = null;
     if (needsRight) {
-      const fallbackRel = defRow.right || "सपत्नी";
-      const rightRel = canonicalRelationLabel(cleanText((rightSrc && rightSrc.relation) || "") || fallbackRel);
+      const hasStoredRightRel = !!(rightSrc && Object.prototype.hasOwnProperty.call(rightSrc, "relation"));
+      const fallbackRel = defRow.right != null ? defRow.right : "";
+      const rawRightRel = hasStoredRightRel ? cleanText(rightSrc.relation || "") : fallbackRel;
+      const rightRel = rawRightRel ? canonicalRelationLabel(rawRightRel) : "";
       const rightName = normalizeNameList((rightSrc && rightSrc.name) || "");
       right = { relation: rightRel, name: rightName };
     }
