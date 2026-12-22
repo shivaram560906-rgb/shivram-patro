@@ -395,16 +395,62 @@
     "ज्येष्ठ पतिपितृव्य", "ज्येष्ठ पतिपितृव्यपत्नी",
     "मध्यम पतिपितृव्य", "मध्यम पतिपितृव्यपत्नी",
     "कनिष्ठ पतिपितृव्य", "कनिष्ठ पतिपितृव्यपत्नी",
-    "पतिपितृश्वसा", "पतिमातृश्वसा", "पतिभ्राता", "पतिभ्रातृपत्नी", "देवर", "पतिभगिनी", "ननान्दा",
+    "पतिपितृश्वसा", "पतिमातृश्वसा", "ज्येष्ठ पतिभ्राता", "पतिभ्राता", "पतिभ्रातृपत्नी", "देवर",
+    "ज्येष्ठ पतिभगिनी", "पतिभगिनी", "ननान्दा",
     "पतिमातुल", "पतिमातुलानी",
     "स्वसुर", "बृद्ध प्रश्वसुर", "गुरु", "गुरुपत्नी",
     "ज्येष्ठ भ्राता", "ज्येष्ठ भ्रातृपत्नी", "ज्येष्ठ भगिनी", "ज्येष्ठ भगिनीपति",
-    "पत्नी", "पति", "भ्राता", "भगिनी",
-    "भागिनेय", "भागिनेयी", "पौत्र", "पौत्री",
+    "पत्नी", "पति", "भ्राता", "भगिनी", "सपत्नी",
+    "भागिनेय", "भागिनेयी", "पौत्र", "पौत्री", "दौहित्र", "दौहित्री", "भ्रातृपुत्र", "भ्रातृपुत्री",
     "अन्य"
   ];
 
   const SPECIAL_RELATION_OPTIONS = RELATION_OPTIONS.slice();
+
+  // पुरानो/नेपाली महिला श्राद्धका ससुर-सासू र पति पाठ चिन्ने सहायक
+  const LEGACY_INLAW_PREFIX_RULES = [
+    [/^(?:बृद्ध\s*प्रश्वसुर|वृद्ध\s*प्रश्वसुर|बृ\s*प्र\s*स्वसुर|बृप्रस्वसुर|बृ\s*प्र\s*ससुर|बृप्रससुर)\s+(.+)$/u, "वृद्ध प्रश्वसुर"],
+    [/^(?:बृद्ध\s*प्रश्वश्रू|वृद्ध\s*प्रश्वश्रू|बृ\s*प्र\s*सासु|बृप्रसासु|बृ\s*प्र\s*सासू)\s+(.+)$/u, "वृद्ध प्रश्वश्रू"],
+    [/^(?:प्रश्वसुर|प्र\s*स्वसुर|प्रस्वसुर|प्र\s*ससुर|प्रससुर)\s+(.+)$/u, "प्रश्वसुर"],
+    [/^(?:प्रश्वश्रू|प्र\s*सासु|प्रसासु|प्र\s*सासू)\s+(.+)$/u, "प्रश्वश्रू"],
+    [/^(?:श्वसुर|स्वसुर|ससुर)\s+(.+)$/u, "श्वसुर"],
+    [/^(?:श्वश्रू|सासु|सासू)\s+(.+)$/u, "श्वश्रू"]
+  ];
+
+  function parseLegacyInLawText(raw) {
+    const s = cleanText(raw);
+    if (!s) return null;
+    for (const [re, relation] of LEGACY_INLAW_PREFIX_RULES) {
+      const m = s.match(re);
+      if (m) {
+        const name = normalizeName(m[1] || "");
+        if (name) return { relation, name };
+      }
+    }
+    return null;
+  }
+
+  function extractHusbandFromOtherText(raw) {
+    const s = cleanText(raw);
+    if (!s) return "";
+    const parts = s.split(/[,\u060C;।]/u);
+    for (const part of parts) {
+      const chunk = cleanText(part);
+      const m = chunk.match(/^(?:पति|श्रीमान्|श्रीमान)\s+(.+)$/u);
+      if (m) {
+        const nm = normalizeName(m[1] || "");
+        if (nm) return nm;
+      }
+    }
+    return "";
+  }
+
+  function extractHusbandFromTithiText(raw) {
+    const s = cleanText(raw);
+    if (!s) return "";
+    const m = s.match(/(?:^|\s)पति(?:को)?\s*तिथि.*?नाम\s+(.+)$/u);
+    return m ? normalizeName(m[1] || "") : "";
+  }
 
   const PATI_VANSH_GROUP_DEF = {
     id: "patiVansh",
@@ -412,29 +458,61 @@
     defaultGotraKey: "गोत्र१",
     rows: [
       { left: "पति", right: "" },
-      { left: "श्वसुर", right: "श्वश्रू" },
+      { left: "श्वसुर", right: "श्वश्रू", repeatable: true, plus: true },
       { left: "प्रश्वसुर", right: "प्रश्वश्रू" },
       { left: "वृद्ध प्रश्वसुर", right: "वृद्ध प्रश्वश्रू" }
     ]
   };
 
+  function hasHusbandOrSwasurInGroup(g) {
+    if (!g || !Array.isArray(g.rows)) return false;
+    return g.rows.some(r => {
+      if (!r) return false;
+      const hasName = (r.left && cleanText(r.left.name)) || (r.right && cleanText(r.right.name));
+      if (!hasName) return false;
+      const rel = cleanText(r.left && r.left.relation);
+      return isHusbandRelation(rel) || !!swasurCanonicalRelation(rel) ||
+        rel === "प्रश्वसुर" || rel === "वृद्ध प्रश्वसुर";
+    });
+  }
+
   function inferEntryGender(entry) {
     const e = entry || {};
     const g = cleanText(e["लिङ्ग"] || "");
-    if (g === "महिला" || g === "पुरुष") return g;
+    if (g === "महिला") return "महिला";
     const stored = Array.isArray(e["पारिवारिक समूह"]) ? e["पारिवारिक समूह"] : [];
     const femaleOnlyIds = new Set([
       "patiVansh", "patiMatri", "patiFatherBrothers", "patiPaternalAunts",
-      "patiMaternalAunts", "patiBrothers", "patiSisters", "patiMaternalUncles"
+      "patiMaternalAunts", "patiBrothers", "patiSisters", "patiMaternalUncles",
+      "husband", "swasur"
     ]);
     for (const x of stored) {
-      if (x && femaleOnlyIds.has(x.id) && Array.isArray(x.rows) &&
-        x.rows.some(r => (r && r.left && r.left.name) || (r && r.right && r.right.name))) {
+      if (!x) continue;
+      if (femaleOnlyIds.has(x.id) && Array.isArray(x.rows) &&
+        x.rows.some(r => (r && cleanText(r.left && r.left.name)) || (r && cleanText(r.right && r.right.name)))) {
+        return "महिला";
+      }
+      if (x.id === "other" && hasHusbandOrSwasurInGroup(x)) return "महिला";
+      if (x.id === "pitri" && Array.isArray(x.rows) && x.rows.some(r =>
+        r && ((r.left && parseLegacyInLawText(r.left.name)) || (r.right && parseLegacyInLawText(r.right.name)))
+      )) {
         return "महिला";
       }
     }
     if (cleanText(e["पति"] || "")) return "महिला";
-    return "पुरुष";
+    if (Array.isArray(e["नाता सूची"]) && e["नाता सूची"].some(r => {
+      const rel = cleanText(r && (r.relation || r.label || ""));
+      return isHusbandRelation(rel) || !!swasurCanonicalRelation(rel) || /^पति/u.test(rel);
+    })) {
+      return "महिला";
+    }
+    if (/श्रीमतिले\s*गर्ने|श्रीमतीले\s*गर्ने/u.test(cleanText(e["नाम"] || ""))) return "महिला";
+    if (/(?:^|\s)पति(?:को)?\s*तिथि/u.test(cleanText(e["पिता तिथि"] || ""))) return "महिला";
+    if (parseLegacyInLawText(e["पिता"] || "") || parseLegacyInLawText(e["प्रपिता"] || "") || parseLegacyInLawText(e["बृ प्रपिता"] || "")) {
+      return "महिला";
+    }
+    if (!g && extractHusbandFromOtherText(e["अन्य"] || "")) return "महिला";
+    return g === "पुरुष" ? "पुरुष" : "पुरुष";
   }
 
   // ================== नयाँ समूहबद्ध पारिवारिक फारम / भ्यु ==================
@@ -620,16 +698,16 @@
   const FEMALE_GROUP_ORDER = [
     "patiVansh", "patiMatri", "patiFatherBrothers", "patiPaternalAunts",
     "patiMaternalAunts", "patiBrothers", "patiSisters", "patiMaternalUncles",
-    "pitri", "matri", "fatherBrothers", "brothers", "sisters",
-    "paternalAunts", "maternalAunts", "maternalUncles",
+    "pitri", "matri", "fatherBrothers", "paternalAunts", "maternalAunts",
+    "maternalUncles", "brothers", "sisters",
     "sons", "daughters", "guru", "other"
   ];
   const FEMALE_TITLE_OVERRIDES = {
     pitri: "आफ्नो पितृ वंश (माइती तीन पुस्ता)",
     matri: "आफ्नो मातृ वंश (मावली तीन पुस्ता)",
     fatherBrothers: "आफ्नो पितृव्य (बाबुको दाजुभाइ)",
-    brothers: "आफ्नो भ्राता (दाजुभाइ)",
-    sisters: "आफ्नो भगिनी (दिदीबहिनी)",
+    brothers: "आफ्नो भ्राता (माइतीको दाजुभाइ)",
+    sisters: "आफ्नो भगिनी (माइतीको दिदीबहिनी)",
     paternalAunts: "आफ्नो पितृश्वसा (फुपू)",
     maternalAunts: "आफ्नो मातृश्वसा (सानीआमा)",
     maternalUncles: "आफ्नो मातुल (मामा)"
@@ -661,7 +739,8 @@
     "पति", "श्वश्रू", "प्रश्वसुर", "प्रश्वश्रू", "वृद्ध प्रश्वसुर", "वृद्ध प्रश्वश्रू",
     "पतिमातामह", "पतिमातामही", "पतिप्रमातामह", "पतिप्रमातामही", "पतिवृद्धप्रमातामह", "पतिवृद्धप्रमातामही",
     "ज्येष्ठ पतिपितृव्य", "मध्यम पतिपितृव्य", "कनिष्ठ पतिपितृव्य",
-    "पतिपितृश्वसा", "पतिमातृश्वसा", "पतिभ्राता", "देवर", "पतिभगिनी", "ननान्दा", "पतिमातुल"
+    "पतिपितृश्वसा", "पतिमातृश्वसा", "ज्येष्ठ पतिभ्राता", "पतिभ्राता", "देवर",
+    "ज्येष्ठ पतिभगिनी", "पतिभगिनी", "ननान्दा", "पतिमातुल"
   ];
   const FAMILY_RELATION_OPTIONS = FAMILY_PRIMARY_OPTIONS
     .concat(RELATION_OPTIONS)
@@ -754,6 +833,51 @@
     };
   }
 
+  function fillPatiVanshSlot(patiGroup, slot, leftName, rightName, leftRelOverride, rightRelOverride) {
+    if (!patiGroup) return;
+    const defRows = PATI_VANSH_GROUP_DEF.rows;
+    const defRow = defRows[slot] || defRows[0];
+    let target = patiGroup.rows.find(r => r.slot === slot && !(r.left && r.left.name) && !(r.right && r.right.name));
+    if (!target) {
+      const existingSame = patiGroup.rows.find(r => r.slot === slot);
+      if (existingSame) {
+        if (leftName && existingSame.left && !existingSame.left.name) {
+          existingSame.left.name = leftName;
+          if (leftRelOverride) existingSame.left.relation = leftRelOverride;
+          leftName = "";
+        }
+        if (rightName) {
+          if (!existingSame.right) {
+            existingSame.right = { relation: rightRelOverride || defRow.right || "", name: rightName };
+            rightName = "";
+          } else if (!existingSame.right.name) {
+            existingSame.right.name = rightName;
+            if (rightRelOverride) existingSame.right.relation = rightRelOverride;
+            rightName = "";
+          }
+        }
+        if (!leftName && !rightName) return;
+      }
+      target = {
+        slot,
+        added: true,
+        left: { relation: leftRelOverride || defRow.left, name: leftName || "" },
+        right: (defRow.right != null || rightName)
+          ? { relation: rightRelOverride || defRow.right || "", name: rightName || "" }
+          : null
+      };
+      insertFamilyRowAfterSlot(patiGroup, slot, target);
+      return;
+    }
+    if (leftName) target.left.name = leftName;
+    if (leftRelOverride) target.left.relation = leftRelOverride;
+    if (rightName) {
+      if (!target.right) target.right = { relation: rightRelOverride || defRow.right || "", name: "" };
+      target.right.name = rightName;
+      if (rightRelOverride) target.right.relation = rightRelOverride;
+    }
+  }
+
   function loadStoredFamilyGroups(entry) {
     const e = entry || {};
     const stored = Array.isArray(e["पारिवारिक समूह"]) ? e["पारिवारिक समूह"] : [];
@@ -761,8 +885,9 @@
     for (const g of stored) {
       if (g && typeof g === "object" && g.id) byId.set(g.id, g);
     }
-    const defs = getGroupDefsForGender(inferEntryGender(e));
-    return defs.map(def => {
+    const gender = inferEntryGender(e);
+    const defs = getGroupDefsForGender(gender);
+    const groups = defs.map(def => {
       const sg = byId.get(def.id);
       const defaults = def.rows.map((r, i) => makeDefaultFamilyRow(r, i));
       const group = {
@@ -790,6 +915,65 @@
       }
       return group;
     });
+
+    // महिला यजमानको पुरानो डेटामा "other" वा "pitri" वा टिप्पणीमा रहेको पति/श्वसुर पङ्क्ति माथिल्लो patiVansh मा एकरूप गरी सार्ने
+    if (gender === "महिला") {
+      const patiGroup = groups.find(g => g.id === "patiVansh");
+      const otherGroup = groups.find(g => g.id === "other");
+      const pitriGroup = groups.find(g => g.id === "pitri");
+      let migratedGotra = "";
+
+      if (patiGroup && otherGroup) {
+        const keptOtherRows = [];
+        for (const r of otherGroup.rows) {
+          const leftRel = cleanText(r.left && r.left.relation);
+          const leftName = normalizeNameList(r.left && r.left.name);
+          const rightName = normalizeNameList(r.right && r.right.name);
+          const rightRelRaw = cleanText(r.right && r.right.relation);
+          const isHusb = isHusbandRelation(leftRel);
+          const swCanon = swasurCanonicalRelation(leftRel);
+          if ((isHusb || swCanon) && (leftName || rightName)) {
+            const slot = isHusb ? 0 : (SWASUR_RELATION_OPTIONS.indexOf(swCanon) + 1);
+            const rightRelMap = { 0: rightRelRaw || "", 1: "श्वश्रू", 2: "प्रश्वश्रू", 3: "वृद्ध प्रश्वश्रू" };
+            const rRel = (rightRelRaw && rightRelRaw !== "सपत्नी") ? rightRelRaw : rightRelMap[slot];
+            fillPatiVanshSlot(patiGroup, slot, leftName, rightName, PATI_VANSH_GROUP_DEF.rows[slot].left, rRel);
+            if (!migratedGotra && otherGroup.gotra) migratedGotra = otherGroup.gotra;
+            continue;
+          }
+          keptOtherRows.push(r);
+        }
+        otherGroup.rows = keptOtherRows.length ? keptOtherRows : [makeDefaultFamilyRow(GROUP_DEF_MAP.get("other").rows[0], 0)];
+        if (migratedGotra && (!byId.has("patiVansh") || !patiGroup.gotra)) patiGroup.gotra = migratedGotra;
+      }
+
+      if (patiGroup && pitriGroup) {
+        pitriGroup.rows.forEach((r, idx) => {
+          if (r.added || idx > 2) return;
+          const pLeft = parseLegacyInLawText(r.left && r.left.name);
+          const pRight = parseLegacyInLawText(r.right && r.right.name);
+          if (pLeft || pRight) {
+            fillPatiVanshSlot(patiGroup, idx + 1, pLeft ? pLeft.name : "", pRight ? pRight.name : "");
+            if (pLeft) r.left.name = "";
+            if (pRight && r.right) r.right.name = "";
+            if (!patiGroup.gotra && pitriGroup.gotra) patiGroup.gotra = pitriGroup.gotra;
+            if (!pitriGroup.rows.some(familyRowHasData) && pitriGroup.gotra === patiGroup.gotra) {
+              pitriGroup.gotra = "";
+            }
+          }
+        });
+      }
+
+      if (patiGroup) {
+        const patiSlot0 = patiGroup.rows.find(r => r.slot === 0);
+        if (patiSlot0 && !patiSlot0.left.name) {
+          const husb = cleanText(e["पति"] || "") ||
+            extractHusbandFromOtherText(e["अन्य"] || "") ||
+            extractHusbandFromTithiText(e["पिता तिथि"] || "");
+          if (husb) patiSlot0.left.name = husb;
+        }
+      }
+    }
+    return groups;
   }
 
   function familyRowHasData(row) {
@@ -899,23 +1083,64 @@
   famRegLeft("पुत्र", "sons", 0, "पुत्र");
   famRegSpouse("पुत्रवधू", "sons", 0, "पुत्र");
   famRegLeft("पुत्री", "daughters", 0, "पुत्री");
-  // श्वशुर–श्वश्रू
+  // पति पक्षका नाताहरू
+  famRegSlot("पति", "patiVansh", 0, "left");
+  famRegSlot("श्वसुर", "patiVansh", 1, "left");
+  famRegSlot("प्रश्वसुर", "patiVansh", 2, "left");
+  famRegSlot("प्रश्वश्रू", "patiVansh", 2, "right");
+  famRegSlot("वृद्ध प्रश्वसुर", "patiVansh", 3, "left");
+  famRegSlot("वृद्ध प्रश्वश्रू", "patiVansh", 3, "right");
+  famRegSlot("पतिमातामह", "patiMatri", 0, "left");
+  famRegSlot("पतिमातामही", "patiMatri", 0, "right");
+  famRegSlot("पतिप्रमातामह", "patiMatri", 1, "left");
+  famRegSlot("पतिप्रमातामही", "patiMatri", 1, "right");
+  famRegSlot("पतिवृद्धप्रमातामह", "patiMatri", 2, "left");
+  famRegSlot("पतिवृद्धप्रमातामही", "patiMatri", 2, "right");
+  for (const [left, spouse, slot] of [
+    ["ज्येष्ठ पतिपितृव्य", "ज्येष्ठ पतिपितृव्यपत्नी", 0],
+    ["मध्यम पतिपितृव्य", "मध्यम पतिपितृव्यपत्नी", 1],
+    ["कनिष्ठ पतिपितृव्य", "कनिष्ठ पतिपितृव्यपत्नी", 2]
+  ]) {
+    famRegLeft(left, "patiFatherBrothers", slot, left);
+    famRegSpouse(spouse, "patiFatherBrothers", slot, left);
+  }
+  famRegLeft("पतिपितृश्वसा", "patiPaternalAunts", 0, "पतिपितृश्वसा");
+  famRegLeft("पतिमातृश्वसा", "patiMaternalAunts", 0, "पतिमातृश्वसा");
+  ["पतिभ्राता", "ज्येष्ठ पतिभ्राता", "देवर"].forEach(r => famRegLeft(r, "patiBrothers", 0, r));
+  famRegSpouse("पतिभ्रातृपत्नी", "patiBrothers", 0, "पतिभ्राता");
+  ["पतिभगिनी", "ज्येष्ठ पतिभगिनी", "ननान्दा"].forEach(r => famRegLeft(r, "patiSisters", 0, r));
+  famRegLeft("पतिमातुल", "patiMaternalUncles", 0, "पतिमातुल");
+  famRegSpouse("पतिमातुलानी", "patiMaternalUncles", 0, "पतिमातुल");
+
+  // श्वशुर–श्वश्रू (पुरुष यजमानका लागि ससुराली; महिलामा applyRelationRowsToFamilyGroups ले patiVansh मा लैजान्छ)
   famRegLeft("श्वशुर", "inLaws", 0, "श्वशुर");
   famRegSpouse("श्वश्रू", "inLaws", 0, "श्वशुर");
   // गुरु
   famRegLeft("गुरु", "guru", 0, "गुरु");
   famRegSpouse("गुरुपत्नी", "guru", 0, "गुरु");
 
-  function applyRelationRowsToFamilyGroups(groups, relRows) {
+  function resolveFemaleSwasurTarget(rel, gender) {
+    if (gender !== "महिला") return null;
+    if (rel === "श्वशुर" || rel === "श्वसुर" || rel === "स्वसुर") {
+      return { type: "slot", groupId: "patiVansh", slot: 1, side: "left" };
+    }
+    if (rel === "श्वश्रू") {
+      return { type: "slot", groupId: "patiVansh", slot: 1, side: "right" };
+    }
+    return null;
+  }
+
+  function applyRelationRowsToFamilyGroups(groups, relRows, gender) {
     const groupOf = id => groups.find(g => g.id === id) || null;
     const lastByPrimary = new Map();
 
     for (const rr of (relRows || [])) {
       if (!rr) continue;
-      const rel = canonicalRelationLabel(rr.relation || "");
+      const rawRel = cleanText(rr.relation || "");
+      const rel = canonicalRelationLabel(rawRel);
       const name = normalizeNameList(rr.name || "");
       if (!name) continue;
-      const info = FAMILY_RELATION_MAP.get(rel);
+      const info = resolveFemaleSwasurTarget(rel, gender) || FAMILY_RELATION_MAP.get(rel);
 
       if (!info) {
         // अन्य / विशेष नाता
@@ -1003,7 +1228,7 @@
       gotra: (def.id === "pitri" || def.id === "matri" || def.id === "patiVansh") ? defaultGroupGotra(def, e) : "",
       rows: def.rows.map((r, i) => makeDefaultFamilyRow(r, i))
     }));
-    applyRelationRowsToFamilyGroups(groups, getBaseRelationRows(e));
+    applyRelationRowsToFamilyGroups(groups, getBaseRelationRows(e), gender);
 
     // नाम भएका तर गोत्र खाली भएका समूहमा मूल/मावली गोत्रबाट डिफल्ट भर्ने
     for (const g of groups) {
@@ -1232,6 +1457,115 @@
 
   const TITHI_RELATIONS = TITHI_RELATION_GROUPS.reduce((all, group) => all.concat(group.options), []);
 
+  // संस्कृत नाता शब्दको सरल र स्पष्ट नेपाली अर्थ (२ सेकेन्ड कर्सर राख्दा देखाउनका लागि)
+  const SANSKRIT_NEPALI_MEANINGS = {
+    "पिता": "बुवा",
+    "माता": "आमा",
+    "विमाता": "सौतेनी आमा",
+    "पितामह": "हजुरबुवा (बुवाको बुवा)",
+    "पितामही": "हजुरआमा (बुवाकी आमा)",
+    "प्रपितामह": "जिजुबुवा (बुवाको हजुरबुवा)",
+    "प्रपितामही": "जिजुआमा (बुवाकी हजुरआमा)",
+    "मातामह": "मावली हजुरबुवा (आमाको बुवा)",
+    "मातामही": "मावली हजुरआमा (आमाकी आमा)",
+    "प्रमातामह": "मावली जिजुबुवा (आमाको हजुरबुवा)",
+    "प्रमातामही": "मावली जिजुआमा (आमाकी हजुरआमा)",
+    "वृद्ध प्रमातामह": "मावली बुढो जिजुबुवा (चौथो पुस्ता)",
+    "वृद्ध प्रमातामही": "मावली बुढी जिजुआमा (चौथो पुस्ता)",
+    "ज्येष्ठ पितृव्य": "ठूलो बुवा (बुवाको दाजु)",
+    "ज्येष्ठ पितृव्यपत्नी": "ठूली आमा (ठूलो बुवाकी श्रीमती)",
+    "मध्यम पितृव्य": "माइला/साइँला बुवा (बुवाको भाइ)",
+    "मध्यम पितृव्यपत्नी": "माइली/साइँली आमा",
+    "कनिष्ठ पितृव्य": "काका (बुवाको कान्छो भाइ)",
+    "कनिष्ठ पितृव्यपत्नी": "काकी (काकाकी श्रीमती)",
+    "पितृश्वसा": "फुपू (बुवाकी दिदी वा बहिनी)",
+    "पितृश्वसापति": "फुपाजू (फुपूका श्रीमान्)",
+    "मातृश्वसा": "सानीआमा वा ठूलीआमा (आमाकी दिदीबहिनी)",
+    "मातृश्वसापति": "सानोबुवा वा ठूलोबुवा",
+    "भ्राता": "दाजु वा भाइ",
+    "भ्राता १": "दाजु वा भाइ",
+    "भ्राता २": "दाजु वा भाइ",
+    "ज्येष्ठ भ्राता": "दाजु",
+    "भ्रातृपत्नी": "भाउजू वा बुहारी (दाजुभाइकी श्रीमती)",
+    "भ्रातृपत्नी १": "भाउजू वा बुहारी",
+    "भ्रातृपत्नी २": "भाउजू वा बुहारी",
+    "ज्येष्ठ भ्रातृपत्नी": "भाउजू",
+    "भगिनी": "दिदी वा बहिनी",
+    "भगिनी १": "दिदी वा बहिनी",
+    "भगिनी २": "दिदी वा बहिनी",
+    "ज्येष्ठ भगिनी": "दिदी",
+    "भगिनीपति": "भिनाजु वा ज्वाइँ (दिदीबहिनीका श्रीमान्)",
+    "भगिनीपति १": "भिनाजु वा ज्वाइँ",
+    "भगिनीपति २": "भिनाजु वा ज्वाइँ",
+    "ज्येष्ठ भगिनीपति": "भिनाजु",
+    "मातुल": "मामा (आमाका दाजुभाइ)",
+    "मातुलानी": "माइजू (मामाकी श्रीमती)",
+    "पुत्र": "छोरा",
+    "पुत्रवधू": "बुहारी (छोराकी श्रीमती)",
+    "पुत्री": "छोरी",
+    "जामाता": "ज्वाइँ (छोरीका श्रीमान्)",
+    "पौत्र": "नाति (छोराको छोरा)",
+    "पौत्री": "नातिनी (छोराकी छोरी)",
+    "दौहित्र": "नाति / भाञ्जा (छोरीको छोरा)",
+    "दौहित्री": "नातिनी (छोरीकी छोरी)",
+    "भागिनेय": "भान्जा (दिदीबहिनीको छोरा)",
+    "भागिनेयी": "भान्जी (दिदीबहिनीकी छोरी)",
+    "भ्रातृपुत्र": "भतिजा (दाजुभाइको छोरा)",
+    "भ्रातृपुत्री": "भतिजी (दाजुभाइकी छोरी)",
+    "पति": "श्रीमान्",
+    "पत्नी": "श्रीमती",
+    "सपत्नी": "पत्नी सहित (वा अर्की पत्नी)",
+    "श्वशुर": "ससुरा",
+    "श्वसुर": "ससुरा (पतिको बुवा)",
+    "स्वसुर": "ससुरा (पतिको बुवा)",
+    "श्वश्रू": "सासू (पतिकी वा पत्नीकी आमा)",
+    "प्रश्वसुर": "बराजु / हजुरससुरा (पतिको हजुरबुवा)",
+    "प्रश्वश्रू": "हजुरसासू (पतिकी हजुरआमा)",
+    "वृद्ध प्रश्वसुर": "जिजुससुरा (पतिको जिजुबुवा)",
+    "बृद्ध प्रश्वसुर": "जिजुससुरा (पतिको जिजुबुवा)",
+    "वृद्ध प्रश्वश्रू": "जिजुसासू (पतिकी जिजुआमा)",
+    "पतिमातामह": "पतिको मावली हजुरबुवा",
+    "पतिमातामही": "पतिको मावली हजुरआमा",
+    "पतिप्रमातामह": "पतिको मावली जिजुबुवा",
+    "पतिप्रमातामही": "पतिको मावली जिजुआमा",
+    "पतिवृद्धप्रमातामह": "पतिको मावली बुढो जिजुबुवा",
+    "पतिवृद्धप्रमातामही": "पतिको मावली बुढी जिजुआमा",
+    "ज्येष्ठ पतिपितृव्य": "पतिको ठूलो बुवा (जेठा ससुरा)",
+    "ज्येष्ठ पतिपितृव्यपत्नी": "पतिकी ठूली आमा",
+    "मध्यम पतिपितृव्य": "पतिको माइला/साइँला बुवा",
+    "मध्यम पतिपितृव्यपत्नी": "पतिकी माइली/साइँली आमा",
+    "कनिष्ठ पतिपितृव्य": "पतिको काका (काका ससुरा)",
+    "कनिष्ठ पतिपितृव्यपत्नी": "पतिकी काकी",
+    "पतिपितृश्वसा": "फुपू सासू (पतिकी फुपू)",
+    "पतिमातृश्वसा": "सानीमा वा ठूलीआमा सासू (पतिकी मातृश्वसा)",
+    "ज्येष्ठ पतिभ्राता": "जेठाजु (पतिको दाजु)",
+    "पतिभ्राता": "जेठाजु वा देवर (पतिको दाजुभाइ)",
+    "देवर": "देवर (पतिको भाइ)",
+    "पतिभ्रातृपत्नी": "जेठानी वा देवरानी",
+    "ज्येष्ठ पतिभगिनी": "आमाजु (पतिकी दिदी)",
+    "पतिभगिनी": "आमाजु वा नन्द (पतिकी दिदीबहिनी)",
+    "ननान्दा": "नन्द वा आमाजु (पतिकी दिदीबहिनी)",
+    "पतिमातुल": "मामा ससुरा (पतिको मामा)",
+    "पतिमातुलानी": "माइजू सासू (पतिकी माइजू)",
+    "गुरु": "गुरु / आचार्य",
+    "गुरुपत्नी": "गुरुआमा (गुरुकी श्रीमती)",
+    "अन्य": "अन्य नाता"
+  };
+
+  function getNepaliMeaning(raw) {
+    const s = cleanText(raw);
+    if (!s) return "";
+    const isTithi = /\s*तिथि$/u.test(s);
+    const base = s.replace(/\s*तिथि$/u, "").trim();
+    const meaning =
+      SANSKRIT_NEPALI_MEANINGS[base] ||
+      SANSKRIT_NEPALI_MEANINGS[canonicalRelationLabel(base)] ||
+      SANSKRIT_NEPALI_MEANINGS[s] ||
+      "";
+    if (!meaning) return "";
+    return isTithi ? `${meaning} को तिथि` : meaning;
+  }
+
   // पुरानो/नेपाली तिथि-नाता लेबललाई संस्कृत विकल्पमा ल्याउने
   function canonicalTithiRelationLabel(raw) {
     const s = cleanText(raw);
@@ -1426,10 +1760,23 @@
   function legacyRelationRows(entry) {
     const e = entry || {};
     const rows = [];
+    const inLawKeys = new Set(["पिता", "माता", "प्रपिता", "प्रमाता", "बृ प्रपिता", "बृ प्रमाता"]);
     for (const f of RELATION_FIELDS) {
       const raw = cleanText(e[f.key]);
       if (!raw) continue;
       if (f.kind === "simple") {
+        const parsedInLaw = inLawKeys.has(f.key) ? parseLegacyInLawText(raw) : null;
+        if (parsedInLaw) {
+          const seq = parseNameSequence(parsedInLaw.name, { sep: ", " });
+          splitSequenceNames(seq).forEach(nm => rows.push({
+            relation: parsedInLaw.relation,
+            name: nm,
+            gotra: "",
+            field: "other",
+            kind: "simple"
+          }));
+          continue;
+        }
         const seq = parseNameSequence(raw, { sep: ", " });
         splitSequenceNames(seq).forEach(nm => rows.push({
           relation: f.relation || f.label,
@@ -1482,6 +1829,21 @@
         kind: "special"
       }));
     }
+    const alreadyHasHusb = rows.some(r => r && canonicalRelationLabel(r.relation) === HUSBAND_RELATION && r.name);
+    if (!alreadyHasHusb) {
+      const husbName = cleanText(e["पति"] || "") ||
+        extractHusbandFromOtherText(e["अन्य"] || "") ||
+        extractHusbandFromTithiText(e["पिता तिथि"] || "");
+      if (husbName) {
+        rows.push({
+          relation: HUSBAND_RELATION,
+          name: husbName,
+          gotra: "",
+          field: "other",
+          kind: "simple"
+        });
+      }
+    }
     return rows;
   }
 
@@ -1491,14 +1853,27 @@
     return legacyRelationRows(e);
   }
 
-  // "अन्य" समूहबाट सुरक्षित भएका पति र श्वसुर-वंशका पङ्क्ति पहिले (पति → स्वसुर → प्रश्वसुर → बृद्ध प्रश्वसुर) ल्याउने
+  // "अन्य" समूह वा पुरानो महिला रेकर्डका पति र श्वसुर-वंशका पङ्क्ति पहिले (पति → श्वसुर → श्वश्रू → प्रश्वसुर → प्रश्वश्रू → वृद्ध प्रश्वसुर → वृद्ध प्रश्वश्रू) ल्याउने
+  const SPECIAL_FEMALE_PROMOTE_RANKS = {
+    "पति": 0,
+    "श्वसुर": 1, "स्वसुर": 1, "ससुर": 1,
+    "श्वश्रू": 1.5,
+    "प्रश्वसुर": 2,
+    "प्रश्वश्रू": 2.5,
+    "वृद्ध प्रश्वसुर": 3, "बृद्ध प्रश्वसुर": 3,
+    "वृद्ध प्रश्वश्रू": 3.5, "बृद्ध प्रश्वश्रू": 3.5
+  };
+
   function promoteSpecialRelationRows(rows) {
     const list = Array.isArray(rows) ? rows : [];
     const promoted = [];
     const rest = [];
     for (const row of list) {
       const fromOtherGroup = !!row && row.field === "other";
-      const rank = fromOtherGroup ? specialOtherRelationRank(row.relation) : -1;
+      let rank = -1;
+      if (fromOtherGroup) {
+        rank = SPECIAL_FEMALE_PROMOTE_RANKS[cleanText(row.relation)] ?? specialOtherRelationRank(row.relation);
+      }
       if (rank >= 0) promoted.push({ rank, order: promoted.length, row });
       else rest.push(row);
     }
@@ -1509,7 +1884,9 @@
 
   function getRelationRows(entry) {
     const e = entry || {};
-    if (Array.isArray(e["पारिवारिक समूह"])) return relationRowsFromFamilyGroups(e["पारिवारिक समूह"]);
+    if (Array.isArray(e["पारिवारिक समूह"])) {
+      return relationRowsFromFamilyGroups(loadStoredFamilyGroups(e), inferEntryGender(e));
+    }
     return promoteSpecialRelationRows(getBaseRelationRows(e));
   }
 
@@ -1747,6 +2124,8 @@
     MATRI_FIXED_RELATIONS,
     TITHI_RELATION_GROUPS,
     TITHI_RELATIONS,
+    SANSKRIT_NEPALI_MEANINGS,
+    getNepaliMeaning,
     canonicalRelationLabel,
     canonicalTithiRelationLabel
   };

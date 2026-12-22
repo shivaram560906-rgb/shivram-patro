@@ -807,6 +807,16 @@ mark.hl{background:#fff176;color:#000;padding:0 2px;border-radius:2px}
 .fg-remove{background:#fff !important;color:#8a2a1f !important;border:1px solid #d8b0a8 !important;font-size:.88rem !important}
 .fg-remove:hover{background:#fbe9e7 !important}
 .fg-plus:focus-visible,.fg-remove:focus-visible{outline:2px solid #b3742a;outline-offset:2px}
+.sanskrit-hover-tip{
+  position:fixed;z-index:12000;pointer-events:none;
+  background:#2b120e;color:#fff8ec;border:1px solid #d49b4b;border-radius:8px;
+  padding:6px 10px;font-family:"Noto Sans Devanagari",sans-serif;font-size:.82rem;line-height:1.4;
+  box-shadow:0 6px 18px rgba(0,0,0,.32);max-width:min(320px,calc(100vw - 16px));
+  display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 7px;
+}
+.sanskrit-hover-tip[hidden]{display:none !important}
+.sanskrit-hover-tip .sht-sa{font-weight:800;color:#ffd28d}
+.sanskrit-hover-tip .sht-ne{font-weight:600;color:#fff}
 
 /* ===== नयाँ समूहबद्ध यजमान भ्यु ===== */
 .detail-fam-groups{display:flex;flex-direction:column;gap:14px}

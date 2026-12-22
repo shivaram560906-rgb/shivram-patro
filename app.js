@@ -670,8 +670,9 @@ function extractEntryTithis(entry) {
     const raw = String(entry["पिता तिथि"]).trim();
     const isHusband = /पति/.test(raw);
     const pitaName = relNames("पिता");
+    const patiName = isHusband ? relNames("पति") : "";
     const forWho = isHusband
-      ? "पति तिथि"
+      ? (patiName && patiName !== "यथानाम" ? `पति (${patiName})` : "पति तिथि")
       : (pitaName && pitaName !== "यथानाम" ? `पिता (${pitaName})` : "पिता तिथि");
     list.push({ rel: forWho, raw });
   }
@@ -1359,11 +1360,13 @@ function detailTithiValueHtml(info) {
 
 function detailTithiSectionHtml(tithiInfos) {
   const list = Array.isArray(tithiInfos) ? tithiInfos : [];
+  const isPati = info => /^पति(?:\s*\(| तिथि|$)/u.test(info.rel || "");
   const isPita = info => /^पिता(?:\s*\(| तिथि|$)/u.test(info.rel || "");
   const isMata = info => /^माता(?:\s*\(| तिथि|$)/u.test(info.rel || "");
+  const pati = list.find(isPati) || null;
   const pita = list.find(isPita) || null;
   const mata = list.find(isMata) || null;
-  const others = list.filter(info => !isPita(info) && !isMata(info));
+  const others = list.filter(info => !isPati(info) && !isPita(info) && !isMata(info));
   const othersHtml = others.length
     ? others.map(info => `<div class="detail-other-tithi">
         <span class="detail-other-tithi-rel">${esc(info.rel || "अन्य तिथि")}</span>
@@ -1371,6 +1374,10 @@ function detailTithiSectionHtml(tithiInfos) {
       </div>`).join("")
     : `<span class="detail-tithi-empty">-</span>`;
   return `<section class="detail-tithi-section detail-tithi-simple" id="detailTithiSection">
+    ${pati ? `<div class="simple-tithi-row">
+      <span class="simple-tithi-label">पति तिथि</span>
+      <div class="simple-tithi-val">${detailTithiValueHtml(pati)}</div>
+    </div>` : ""}
     <div class="simple-tithi-row">
       <span class="simple-tithi-label">पिता तिथि</span>
       <div class="simple-tithi-val">${detailTithiValueHtml(pita)}</div>
@@ -2865,7 +2872,93 @@ function openYajmanModal(idx) {
   if (dialogBody) dialogBody.scrollTop = 0;
 }
 
+// संस्कृत नाता शब्दमा २ सेकेन्ड कर्सर राख्दा नेपाली अर्थ देखाउने (डिस्टर्ब नगरी, हटाउनासाथ गायब हुने)
+let sanskritTipEl = null;
+let sanskritTipTimer = null;
+let sanskritTipTarget = null;
+let sanskritLastPointer = "mouse";
+
+function hideSanskritHoverTip() {
+  if (sanskritTipTimer) {
+    clearTimeout(sanskritTipTimer);
+    sanskritTipTimer = null;
+  }
+  sanskritTipTarget = null;
+  if (sanskritTipEl) sanskritTipEl.hidden = true;
+}
+
+function getSanskritRelationInfo(el) {
+  if (!el) return null;
+  let rel = "";
+  if (el.tagName === "SELECT") rel = String(el.value || "").trim();
+  else rel = String(el.textContent || "").trim();
+  if (!rel) return null;
+  const meaning = (FAM && typeof FAM.getNepaliMeaning === "function") ? FAM.getNepaliMeaning(rel) : "";
+  if (!meaning) return null;
+  return { rel, meaning };
+}
+
+function showSanskritHoverTipFor(el) {
+  if (!el || !document.body || (modalEl && modalEl.hidden)) return;
+  const info = getSanskritRelationInfo(el);
+  if (!info) return;
+  if (!sanskritTipEl) {
+    sanskritTipEl = document.createElement("div");
+    sanskritTipEl.id = "sanskritHoverTip";
+    sanskritTipEl.className = "sanskrit-hover-tip";
+    sanskritTipEl.setAttribute("role", "tooltip");
+    sanskritTipEl.hidden = true;
+    document.body.appendChild(sanskritTipEl);
+  }
+  sanskritTipEl.innerHTML = `<span class="sht-sa">${esc(info.rel)}</span> <span class="sht-ne">${esc(info.meaning)}</span>`;
+  sanskritTipEl.style.left = "-9999px";
+  sanskritTipEl.style.top = "-9999px";
+  sanskritTipEl.hidden = false;
+
+  const rect = el.getBoundingClientRect();
+  const tipRect = sanskritTipEl.getBoundingClientRect();
+  const pad = 8;
+  let left = rect.left + (rect.width - tipRect.width) / 2;
+  left = Math.max(pad, Math.min(window.innerWidth - tipRect.width - pad, left));
+  let top = rect.top - tipRect.height - 7;
+  if (top < pad) top = Math.min(window.innerHeight - tipRect.height - pad, rect.bottom + 7);
+  sanskritTipEl.style.left = `${Math.round(left)}px`;
+  sanskritTipEl.style.top = `${Math.round(top)}px`;
+}
+
+if (typeof document !== "undefined" && yajmanForm) {
+  document.addEventListener("pointermove", e => {
+    if (e && e.pointerType) sanskritLastPointer = e.pointerType;
+  }, true);
+  yajmanForm.addEventListener("mouseover", e => {
+    if (sanskritLastPointer === "touch") return;
+    const hit = e.target && e.target.closest ? e.target.closest(".fg-rel, .tr-rel, .tr-fixed-title") : null;
+    if (!hit) return;
+    if (sanskritTipTarget === hit) return;
+    hideSanskritHoverTip();
+    if (!getSanskritRelationInfo(hit)) return;
+    sanskritTipTarget = hit;
+    sanskritTipTimer = setTimeout(() => {
+      sanskritTipTimer = null;
+      if (sanskritTipTarget === hit) showSanskritHoverTipFor(hit);
+    }, 2000);
+  });
+  yajmanForm.addEventListener("mouseout", e => {
+    if (!sanskritTipTarget) return;
+    const to = e.relatedTarget;
+    if (to && (sanskritTipTarget === to || sanskritTipTarget.contains(to))) return;
+    hideSanskritHoverTip();
+  });
+  yajmanForm.addEventListener("mousedown", hideSanskritHoverTip, true);
+  yajmanForm.addEventListener("change", hideSanskritHoverTip, true);
+  yajmanForm.addEventListener("keydown", hideSanskritHoverTip, true);
+  if (modalEl) modalEl.addEventListener("scroll", hideSanskritHoverTip, true);
+  const dlgBody = modalEl ? modalEl.querySelector(".modal-body") : null;
+  if (dlgBody) dlgBody.addEventListener("scroll", hideSanskritHoverTip, true);
+}
+
 function closeYajmanModal() {
+  hideSanskritHoverTip();
   modalEl.hidden = true;
   document.body.classList.remove("modal-open");
 }

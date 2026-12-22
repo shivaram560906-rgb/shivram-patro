@@ -212,16 +212,31 @@ check("#39/#57 यथानाम rows preserved and blank trailing markers drop
   assert.deepStrictEqual(group(v57, "brothers").rows.map(r => r.name), ["टेक बहादुर"]);
 });
 
-check("#56 female yajaman raw in-law values kept truthfully with यथानाम preserved", () => {
+check("#56 female yajaman migrates cleanly to patiVansh at top with पति, श्वसुर-श्वश्रू and यथानाम preserved", () => {
+  assert.strictEqual(R.inferEntryGender(entries[56]), "महिला");
   const v = view(56);
-  assert.strictEqual(v.pitriGen[0].male, "ससुर हरिदत्त सर्मा");
-  assert.strictEqual(v.pitriGen[0].female, "सासु विमला देवी");
-  assert.strictEqual(v.pitriGen[1].male, "प्र ससुर लिलाधर शर्मा");
-  assert.strictEqual(v.pitriGen[1].female, "प्र सासु यथानाम");
-  assert.strictEqual(v.pitriGen[2].male, "बृप्रस्वसुर यथानाम");
-  assert.strictEqual(v.pitriGen[2].female, "बृप्रसासु यथानाम");
+  const pv = v.familyGroups[0];
+  assert.strictEqual(pv.id, "patiVansh");
+  assert.strictEqual(pv.gotra, "गर्ग गोत्र");
+  assert.deepStrictEqual(pv.rows.map(r => [r.left && r.left.relation, r.left && r.left.name, r.right && r.right.relation, r.right && r.right.name]), [
+    ["पति", "मात्रिका प्रसाद", null, null],
+    ["श्वसुर", "हरिदत्त सर्मा", "श्वश्रू", "विमला देवी"],
+    ["प्रश्वसुर", "लिलाधर शर्मा", "प्रश्वश्रू", "यथानाम"],
+    ["वृद्ध प्रश्वसुर", "यथानाम", "वृद्ध प्रश्वश्रू", "यथानाम"]
+  ]);
+  assert.strictEqual(v.pitriGen[0].male, "");
+  assert.strictEqual(v.pitriGen[0].female, "");
   assert.strictEqual(v.notes, "पति मात्रिका प्रसाद");
   assert.strictEqual(v.groups.length, 0);
+});
+
+check("#10 female yajaman extracts पति from पिता तिथि and detects महिला gender", () => {
+  assert.strictEqual(R.inferEntryGender(entries[10]), "महिला");
+  const v = view(10);
+  const pv = v.familyGroups.find(g => g.id === "patiVansh");
+  assert.ok(pv);
+  assert.strictEqual(pv.rows[0].left.relation, "पति");
+  assert.strictEqual(pv.rows[0].left.name, "गिताराम अधिकारी");
 });
 
 check("all 60 records parse cleanly without undefined; यथानाम stays wherever written", () => {
@@ -541,9 +556,11 @@ check("नयाँ समूहबद्ध फारम — पुरुष �
 
   const fGroups = R.buildFamilyFormGroups({ "नाम": "सीता", "लिङ्ग": "महिला" });
   assert.strictEqual(fGroups.length, 20);
-  assert.deepStrictEqual(fGroups.slice(0, 9).map(x => x.id), [
+  assert.deepStrictEqual(fGroups.map(x => x.id), [
     "patiVansh", "patiMatri", "patiFatherBrothers", "patiPaternalAunts",
-    "patiMaternalAunts", "patiBrothers", "patiSisters", "patiMaternalUncles", "pitri"
+    "patiMaternalAunts", "patiBrothers", "patiSisters", "patiMaternalUncles",
+    "pitri", "matri", "fatherBrothers", "paternalAunts", "maternalAunts",
+    "maternalUncles", "brothers", "sisters", "sons", "daughters", "guru", "other"
   ]);
   const pv = fGroups.find(x => x.id === "patiVansh");
   assert.deepStrictEqual(pv.rows.map(r => [r.left.relation, r.right.relation]), [
@@ -628,7 +645,7 @@ check("अन्य समूहमा पति/स्वसुर विकल
   assert.strictEqual(R.swasurCanonicalRelation("मित्र"), "");
 });
 
-check("अन्य समूहको सुरक्षित सपत्नी खण्ड र alias canonical हुन्छ", () => {
+check("अन्य समूहको पुराने पति/स्वसुर पङ्क्ति स्वतः माथिल्लो patiVansh समूहमा एकरूप हुन्छन्", () => {
   const groups = R.buildFamilyFormGroups({
     "नाम": "परीक्षण",
     "पारिवारिक समूह": [
@@ -637,13 +654,16 @@ check("अन्य समूहको सुरक्षित सपत्न�
       ] }
     ]
   });
+  assert.strictEqual(groups[0].id, "patiVansh");
+  assert.strictEqual(groups[0].rows[1].left.relation, "श्वसुर");
+  assert.strictEqual(groups[0].rows[1].left.name, "हरिदत्त");
+  assert.strictEqual(groups[0].rows[1].right.relation, "श्वश्रू");
+  assert.strictEqual(groups[0].rows[1].right.name, "विमला");
   const other = groups.find(g => g.id === "other");
-  assert.strictEqual(other.rows[0].left.relation, "स्वसुर");
-  assert.strictEqual(other.rows[0].right.relation, "सपत्नी");
-  assert.strictEqual(other.rows[0].right.name, "विमला");
+  assert.strictEqual(other.rows[0].left.name, "");
 });
 
-check("महिला श्राद्ध: पति → श्वसुर वंश → पितृ वंश क्रम, सपत्नी र यथानाम सहित", () => {
+check("महिला श्राद्ध: पुरानो 'other' डेटा पनि एकरूप भई patiVansh → पिता वंश → अन्य क्रममा आउँछ", () => {
   const entry = {
     "नाम": "सीता देवी",
     "गोत्र१": "कौडिन्य",
@@ -662,49 +682,47 @@ check("महिला श्राद्ध: पति → श्वसुर �
     ]
   };
   const v = R.buildFamilyView(entry);
-  assert.deepStrictEqual(v.familyGroups.map(g => g.id), ["husband", "swasur", "pitri", "other"]);
-  assert.strictEqual(v.familyGroups[0].title, "पति");
-  assert.strictEqual(v.familyGroups[0].gotra, "यथानाम गोत्र");
-  assert.deepStrictEqual(v.familyGroups[0].rows[0].left, { relation: "पति", names: ["राम"], name: "राम" });
-  const sw = v.familyGroups[1];
-  assert.strictEqual(sw.title, "श्वसुर वंश");
-  assert.strictEqual(sw.gotra, "यथानाम गोत्र");
-  assert.deepStrictEqual(sw.rows.map(r => [r.left.relation, r.left.name, r.right.relation, r.right.name]), [
-    ["स्वसुर", "हरिदत्त", "सपत्नी", "विमला"],
-    ["प्रश्वसुर", "लिलाधर", "सपत्नी", "गीता"],
-    ["बृद्ध प्रश्वसुर", "यथानाम", "सपत्नी", "यथानाम"]
+  assert.deepStrictEqual(v.familyGroups.map(g => g.id), ["patiVansh", "pitri", "other"]);
+  const pv = v.familyGroups[0];
+  assert.strictEqual(pv.title, "पति तथा पतिको पितृ वंश (तीन पुस्ता)");
+  assert.strictEqual(pv.gotra, "यथानाम गोत्र");
+  assert.deepStrictEqual(pv.rows.map(r => [r.left.relation, r.left.name, r.right && r.right.relation, r.right && r.right.name]), [
+    ["पति", "राम", null, null],
+    ["श्वसुर", "हरिदत्त", "श्वश्रू", "विमला"],
+    ["प्रश्वसुर", "लिलाधर", "प्रश्वश्रू", "गीता"],
+    ["वृद्ध प्रश्वसुर", "यथानाम", "वृद्ध प्रश्वश्रू", "यथानाम"]
   ]);
-  assert.strictEqual(v.familyGroups[2].id, "pitri");
-  assert.deepStrictEqual(v.familyGroups[3].rows.map(r => r.left && r.left.name), ["मित्र जी"]);
+  assert.strictEqual(v.familyGroups[1].id, "pitri");
+  assert.deepStrictEqual(v.familyGroups[2].rows.map(r => r.left && r.left.name), ["मित्र जी"]);
 
-  const rows = R.relationRowsFromFamilyGroups(R.buildFamilyFormGroups(entry));
+  const rows = R.relationRowsFromFamilyGroups(R.buildFamilyFormGroups(entry), "महिला");
   assert.deepStrictEqual(rows.map(r => [r.relation, r.name, r.gotra]), [
     ["पति", "राम", "यथानाम गोत्र"],
-    ["स्वसुर", "हरिदत्त", "यथानाम गोत्र"],
-    ["सपत्नी", "विमला", ""],
+    ["श्वसुर", "हरिदत्त", "यथानाम गोत्र"],
+    ["श्वश्रू", "विमला", "यथानाम गोत्र"],
     ["प्रश्वसुर", "लिलाधर", "यथानाम गोत्र"],
-    ["सपत्नी", "गीता", ""],
-    ["बृद्ध प्रश्वसुर", "यथानाम", "यथानाम गोत्र"],
-    ["सपत्नी", "यथानाम", ""],
+    ["प्रश्वश्रू", "गीता", "यथानाम गोत्र"],
+    ["वृद्ध प्रश्वसुर", "यथानाम", "यथानाम गोत्र"],
+    ["वृद्ध प्रश्वश्रू", "यथानाम", "यथानाम गोत्र"],
     ["पिता", "पिता जी", "कौडिन्य गोत्र"],
     ["माता", "आमा जी", "कौडिन्य गोत्र"],
     ["मित्र", "मित्र जी", "यथानाम गोत्र"]
   ]);
   assert.deepStrictEqual(R.buildShraddhaNames(entry).map(n => [n.relation, n.name]), [
     ["पति", "राम"],
-    ["स्वसुर", "हरिदत्त"],
-    ["सपत्नी", "विमला"],
+    ["श्वसुर", "हरिदत्त"],
+    ["श्वश्रू", "विमला"],
     ["प्रश्वसुर", "लिलाधर"],
-    ["सपत्नी", "गीता"],
-    ["बृद्ध प्रश्वसुर", "यथानाम"],
-    ["सपत्नी", "यथानाम"],
+    ["प्रश्वश्रू", "गीता"],
+    ["वृद्ध प्रश्वसुर", "यथानाम"],
+    ["वृद्ध प्रश्वश्रू", "यथानाम"],
     ["पिता", "पिता जी"],
     ["माता", "आमा जी"],
     ["मित्र", "मित्र जी"]
   ]);
 });
 
-check("legacy नाता सूचीका 'other' पति/स्वसुर पङ्क्ति पनि पिताभन्दा माथि देखिन्छन्", () => {
+check("legacy नाता सूचीका 'other' पति/स्वसुर पङ्क्ति पनि patiVansh मा पिताभन्दा माथि देखिन्छन्", () => {
   const entry = {
     "नाम": "गीता",
     "गोत्र१": "कौडिन्य",
@@ -724,9 +742,24 @@ check("legacy नाता सूचीका 'other' पति/स्वसु�
     ["माता", "आमा जी"]
   ]);
   const v = R.buildFamilyView(entry);
-  assert.deepStrictEqual(v.familyGroups.map(g => g.id), ["husband", "swasur", "pitri"]);
-  assert.deepStrictEqual(v.familyGroups[1].rows.map(r => r.left.name), ["हरिदत्त", "लिलाधर"]);
-  assert.strictEqual(v.familyGroups[1].gotra, "गर्ग गोत्र");
+  assert.deepStrictEqual(v.familyGroups.map(g => g.id), ["patiVansh", "pitri"]);
+  assert.deepStrictEqual(v.familyGroups[0].rows.map(r => [r.left.relation, r.left.name]), [
+    ["पति", "राम"],
+    ["श्वसुर", "हरिदत्त"],
+    ["प्रश्वसुर", "लिलाधर"]
+  ]);
+  assert.strictEqual(v.familyGroups[0].gotra, "कौडिन्य गोत्र");
+  // ६० मध्ये केवल #१० र #५६ मात्र महिला यजमान हुन्, अरू पुरुष नै रहनुपर्छ
+  const femaleIndices = Array.from(entries, (e, i) => R.inferEntryGender(e) === "महिला" ? i : -1).filter(i => i >= 0);
+  assert.deepStrictEqual(femaleIndices, [10, 56]);
+});
+
+check("संस्कृत नाता शब्दका नेपाली अर्थ (२ सेकेन्ड hover टुलटिप) उपलब्ध छन्", () => {
+  assert.strictEqual(R.getNepaliMeaning("पिता"), "बुवा");
+  assert.strictEqual(R.getNepaliMeaning("विमाता"), "सौतेनी आमा");
+  assert.strictEqual(R.getNepaliMeaning("पतिमातुल"), "मामा ससुरा (पतिको मामा)");
+  assert.strictEqual(R.getNepaliMeaning("ननान्दा"), "नन्द वा आमाजु (पतिकी दिदीबहिनी)");
+  assert.ok(R.getNepaliMeaning("पिता तिथि").includes("तिथि"));
 });
 
 console.log(`relations tests passed: ${passed}`);
