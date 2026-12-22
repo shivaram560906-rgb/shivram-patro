@@ -1104,11 +1104,18 @@ function renderYajmanTab() {
                  : `<div class="rule-note">तिथि प्रविष्ट गरिएको छैन।</div>`;
 
                const relNamesOf = rel => (FAM && FAM.getRelationNames) ? FAM.getRelationNames(e, rel).join(", ") : (e[rel] || "");
-               const anc = [
-                 relNamesOf("पिता") ? `पिता: ${relNamesOf("पिता")}` : "",
-                 relNamesOf("माता") ? `माता: ${relNamesOf("माता")}` : "",
-                 relNamesOf("प्रपिता") ? `प्रपिता: ${relNamesOf("प्रपिता")}` : ""
-               ].filter(Boolean).join(" | ");
+               const isFem = (FAM && FAM.inferEntryGender) ? FAM.inferEntryGender(e) === "महिला" : e["लिङ्ग"] === "महिला";
+               const anc = (isFem
+                 ? [
+                     relNamesOf("पति") ? `पति: ${relNamesOf("पति")}` : "",
+                     relNamesOf("श्वसुर") ? `श्वसुर: ${relNamesOf("श्वसुर")}` : "",
+                     relNamesOf("पिता") ? `पिता: ${relNamesOf("पिता")}` : ""
+                   ]
+                 : [
+                     relNamesOf("पिता") ? `पिता: ${relNamesOf("पिता")}` : "",
+                     relNamesOf("माता") ? `माता: ${relNamesOf("माता")}` : "",
+                     relNamesOf("पितामह") ? `पितामह: ${relNamesOf("पितामह")}` : ""
+                   ]).filter(Boolean).join(" | ");
 
                return `<article class="yj-card${isEntryNotifEnabled(e) ? "" : " is-notif-off"}" data-yidx="${idx}">
                  <div class="yj-card-head">
@@ -1253,7 +1260,9 @@ function detailFamilyGroupsHtml(view) {
   const groups = Array.isArray(view && view.familyGroups) ? view.familyGroups : [];
   if (!groups.length) return "";
   const titleById = {};
-  if (FAM && Array.isArray(FAM.FAMILY_GROUP_DEFS)) {
+  if (FAM && Array.isArray(FAM.ALL_GROUP_DEFS)) {
+    FAM.ALL_GROUP_DEFS.forEach(d => { titleById[d.id] = d.title; });
+  } else if (FAM && Array.isArray(FAM.FAMILY_GROUP_DEFS)) {
     FAM.FAMILY_GROUP_DEFS.forEach(d => { titleById[d.id] = d.title; });
   }
   return `<div class="detail-fam-groups">${groups.map(g => {
@@ -1300,15 +1309,14 @@ function detailDefaultGotraForRelation(relation, view) {
   const raw = String(relation || "").trim();
   const rel = (FAM && typeof FAM.canonicalRelationLabel === "function") ? FAM.canonicalRelationLabel(raw) : raw;
   const pitri = new Set([
-    "पिता", "माता", "प्रपिता", "प्रमाता", "बृद्ध प्रपिता", "बृद्ध प्रमाता",
-    "पितामह", "पितामही",
+    "पिता", "माता", "विमाता", "पितामह", "पितामही", "प्रपितामह", "प्रपितामही",
     "ज्येष्ठ पितृव्य", "मध्यम पितृव्य", "कनिष्ठ पितृव्य",
     "भ्राता", "भ्राता १", "भ्राता २", "ज्येष्ठ भ्राता",
     "भगिनी", "भगिनी १", "भगिनी २", "ज्येष्ठ भगिनी",
     "पितृश्वसा", "पुत्र", "पुत्री", "पौत्र", "पौत्री"
   ]);
   const matri = new Set([
-    "मातामह", "मातामही", "प्रमातामह", "प्रमातामही", "बृद्ध मातामह", "बृद्ध मातामही",
+    "मातामह", "मातामही", "प्रमातामह", "प्रमातामही", "वृद्ध प्रमातामह", "वृद्ध प्रमातामही",
     "मातुल", "मातुलानी", "मातृश्वसा"
   ]);
   if (pitri.has(rel)) return view.pitriGotra || "";
@@ -1719,11 +1727,10 @@ function buildYajmanExportModel(idx) {
   });
 
   const titleById = {};
-  if (FAM && Array.isArray(FAM.FAMILY_GROUP_DEFS)) {
+  if (FAM && Array.isArray(FAM.ALL_GROUP_DEFS)) {
+    FAM.ALL_GROUP_DEFS.forEach(d => { titleById[d.id] = d.title; });
+  } else if (FAM && Array.isArray(FAM.FAMILY_GROUP_DEFS)) {
     FAM.FAMILY_GROUP_DEFS.forEach(d => { titleById[d.id] = d.title; });
-  }
-  if (FAM && FAM.PATI_VANSH_GROUP_DEF) {
-    titleById[FAM.PATI_VANSH_GROUP_DEF.id] = FAM.PATI_VANSH_GROUP_DEF.title;
   }
 
   const filledGroups = [];
@@ -2325,7 +2332,9 @@ let lastTopGotra = "";
 
 function pitriGotraInputEl() {
   if (!familyGroupsContainer) return null;
-  return familyGroupsContainer.querySelector('.fg-edit-group[data-group-id="pitri"] .fg-gotra-input');
+  const gid = getSelectedFormGender() === "महिला" ? "patiVansh" : "pitri";
+  return familyGroupsContainer.querySelector(`.fg-edit-group[data-group-id="${gid}"] .fg-gotra-input`)
+    || familyGroupsContainer.querySelector('.fg-edit-group[data-group-id="pitri"] .fg-gotra-input');
 }
 
 function syncPitriGotraFromTop() {
@@ -2386,9 +2395,10 @@ function syncFamilyRowSpouseBox(groupId, rowEl) {
 }
 
 function createFamilyRowEl(groupId, rowData) {
-  const def = FAM && Array.isArray(FAM.FAMILY_GROUP_DEFS)
-    ? FAM.FAMILY_GROUP_DEFS.find(d => d.id === groupId)
-    : null;
+  const gender = getSelectedFormGender();
+  const def = (FAM && typeof FAM.familyDefById === "function")
+    ? FAM.familyDefById(groupId, gender)
+    : (FAM && Array.isArray(FAM.FAMILY_GROUP_DEFS) ? FAM.FAMILY_GROUP_DEFS.find(d => d.id === groupId) : null);
   const isOtherGroup = groupId === "other";
   const slot = Number.isInteger(rowData.slot) ? rowData.slot : 0;
   const baseDef = def && def.rows[slot] ? def.rows[slot] : null;
@@ -2785,29 +2795,36 @@ function handleFormGenderToggle() {
   if (!familyGroupsContainer || !FAM) return;
   const gender = getSelectedFormGender();
   const curGroups = collectFamilyGroups();
-  const titleById = {};
-  if (FAM.PATI_VANSH_GROUP_DEF) titleById[FAM.PATI_VANSH_GROUP_DEF.id] = FAM.PATI_VANSH_GROUP_DEF.title;
-  if (Array.isArray(FAM.FAMILY_GROUP_DEFS)) {
-    FAM.FAMILY_GROUP_DEFS.forEach(d => { titleById[d.id] = d.title; });
-  }
-  const hasPatiVansh = curGroups.some(g => g.id === "patiVansh");
-  let nextGroups = curGroups.map(g => ({ ...g, title: g.title || titleById[g.id] || "" }));
-  if (gender === "महिला" && !hasPatiVansh && FAM.PATI_VANSH_GROUP_DEF) {
-    const pvDef = FAM.PATI_VANSH_GROUP_DEF;
-    nextGroups.unshift({
-      id: pvDef.id,
-      title: pvDef.title,
-      gotra: (fGotra1 && fGotra1.value.trim()) ? ((FAM.formatGotra) ? FAM.formatGotra(fGotra1.value.trim()) : fGotra1.value.trim()) : "",
-      rows: pvDef.rows.map((r, i) => ({
+  const curById = new Map(curGroups.map(g => [g.id, g]));
+  const defs = (typeof FAM.getGroupDefsForGender === "function")
+    ? FAM.getGroupDefsForGender(gender)
+    : (FAM.FAMILY_GROUP_DEFS || []);
+  const topGotra = (fGotra1 && fGotra1.value.trim())
+    ? ((FAM.formatGotra) ? FAM.formatGotra(fGotra1.value.trim()) : fGotra1.value.trim())
+    : "";
+  const nextGroups = defs.map(def => {
+    const existing = curById.get(def.id);
+    if (existing) {
+      return {
+        id: def.id,
+        title: def.title,
+        gotra: existing.gotra,
+        rows: existing.rows
+      };
+    }
+    const g = (def.defaultGotraKey === "गोत्र१") ? topGotra : "";
+    return {
+      id: def.id,
+      title: def.title,
+      gotra: g,
+      rows: def.rows.map((r, i) => ({
         slot: i,
         added: false,
         left: { relation: r.left, name: "" },
-        right: r.right ? { relation: r.right, name: "" } : null
+        right: r.right != null ? { relation: r.right, name: "" } : null
       }))
-    });
-  } else if (gender === "पुरुष" && hasPatiVansh) {
-    nextGroups = nextGroups.filter(g => g.id !== "patiVansh");
-  }
+    };
+  });
   renderFamilyGroupsEditor(nextGroups);
 }
 
@@ -3764,7 +3781,8 @@ if (familyGroupsContainer) {
     const target = e.target;
     if (!target || !target.classList || !target.classList.contains("fg-gotra-input")) return;
     const groupEl = target.closest(".fg-edit-group");
-    if (!groupEl || groupEl.dataset.groupId !== "pitri") return;
+    const targetGid = getSelectedFormGender() === "महिला" ? "patiVansh" : "pitri";
+    if (!groupEl || groupEl.dataset.groupId !== targetGid) return;
     const val = target.value;
     if (fGotra1 && (document.activeElement === target || !fGotra1.value.trim())) {
       fGotra1.value = val;
@@ -3833,7 +3851,7 @@ yajmanForm.addEventListener("submit", e => {
   const matriGotraRaw = matriGroup ? matriGroup.gotra : "";
   base["गोत्र२"] = (FAM && FAM.formatGotra) ? FAM.formatGotra(matriGotraRaw) : matriGotraRaw;
   const relationRows = (FAM && FAM.relationRowsFromFamilyGroups)
-    ? FAM.relationRowsFromFamilyGroups(familyGroups)
+    ? FAM.relationRowsFromFamilyGroups(familyGroups, base["लिङ्ग"])
     : [];
   if (FAM && Array.isArray(FAM.RELATION_FIELDS)) {
     for (const f of FAM.RELATION_FIELDS) delete base[f.key];
