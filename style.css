@@ -635,6 +635,11 @@ mark.hl{background:#fff176;color:#000;padding:0 2px;border-radius:2px}
 .detail-topbar .btn-ghost:hover{background:rgba(255,255,255,.24)}
 .detail-topbar .btn-edit-amber{border-color:#ffb74d;box-shadow:0 2px 8px rgba(0,0,0,.18)}
 .detail-export-btn{font-weight:700;white-space:nowrap}
+.detail-share-btn{
+  font-weight:800;white-space:nowrap;
+  background:rgba(46,160,90,.28) !important;border-color:rgba(165,243,190,.6) !important;color:#fff !important;
+}
+.detail-share-btn:hover{background:rgba(46,160,90,.46) !important}
 .detail-back-btn{font-weight:800}
 .detail-body{max-width:1180px;margin:0 auto;padding:clamp(14px,2.5vw,28px);display:flex;flex-direction:column;gap:18px}
 .detail-hero{

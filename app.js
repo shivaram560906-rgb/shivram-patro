@@ -74,6 +74,8 @@ const detailModalBody = document.getElementById("detailModalBody");
 const closeDetailBtn = document.getElementById("closeDetailBtn");
 const detailCloseBtn = document.getElementById("detailCloseBtn");
 const detailEditBtn = document.getElementById("detailEditBtn");
+const detailShareTithiBtn = document.getElementById("detailShareTithiBtn");
+const detailShareFullBtn = document.getElementById("detailShareFullBtn");
 const detailExportImgBtn = document.getElementById("detailExportImgBtn");
 const detailExportPdfBtn = document.getElementById("detailExportPdfBtn");
 const jsonImportInput = document.getElementById("jsonImportInput");
@@ -2236,6 +2238,116 @@ function canvasToBlobAsync(canvas, mime, quality) {
   });
 }
 
+function buildYajmanShareText(model, scope) {
+  const lines = [];
+  const head = `${model.name}${model.gotra ? ` (${model.gotra})` : ""}`;
+  lines.push(`🙏 ${head}`);
+  if (scope === "tithi") {
+    if (model.tithis.length) {
+      lines.push("📅 श्राद्ध तिथि जानकारी:");
+      for (const t of model.tithis) {
+        lines.push(`• ${t.rel}: ${t.label}${t.dateText ? ` — ${t.dateText}` : ""}`);
+      }
+    }
+    if (model.panchangBlock) {
+      lines.push(`${model.panchangBlock.title}: ${model.panchangBlock.dateStr}`);
+      lines.push(model.panchangBlock.line);
+    }
+  } else {
+    lines.push("श्राद्ध तथा पारिवारिक पूरा विवरण");
+    if (model.tithis.length) {
+      for (const t of model.tithis) {
+        lines.push(`• ${t.rel}: ${t.label}${t.dateText ? ` — ${t.dateText}` : ""}`);
+      }
+    }
+  }
+  lines.push("— शिवराम पञ्चाङ्गम्");
+  return lines.join("\n");
+}
+
+async function waitFontsBriefly() {
+  if (!document.fonts || document.fonts.status === "loaded" || !document.fonts.ready) return;
+  await Promise.race([
+    document.fonts.ready.catch(() => {}),
+    new Promise(r => setTimeout(r, 250))
+  ]);
+}
+
+async function shareActiveYajmanDetail(scope) {
+  if (activeDetailIdx < 0 || !yajmanList[activeDetailIdx]) return;
+  const isTithiOnly = scope === "tithi";
+  const btn = isTithiOnly ? detailShareTithiBtn : detailShareFullBtn;
+  const origLabel = btn ? btn.textContent : "";
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = "तयार हुँदै...";
+  }
+  try {
+    await waitFontsBriefly();
+    const fullModel = buildYajmanExportModel(activeDetailIdx);
+    if (!fullModel) return;
+    if (isTithiOnly && !fullModel.tithis.length && !fullModel.panchangBlock) {
+      alert("यो यजमानको तिथि विवरण भरिएको छैन।");
+      return;
+    }
+
+    const exportModel = isTithiOnly ? { ...fullModel, groups: [], notes: "" } : fullModel;
+    const safeName = (fullModel.name || "यजमान").replace(/[\\/:*?"<>|]/g, "_").trim() || "यजमान";
+    const filename = isTithiOnly ? `${safeName}_तिथि.png` : `${safeName}_पूरा_विवरण.png`;
+    const shareTitle = isTithiOnly ? `${fullModel.name} — तिथि जानकारी` : `${fullModel.name} — पूरा विवरण`;
+    const shareText = buildYajmanShareText(fullModel, scope);
+
+    const canvases = renderYajmanExportPages(exportModel, "image");
+    const blob = await canvasToBlobAsync(canvases[0], "image/png");
+    const file = (typeof File === "function") ? new File([blob], filename, { type: "image/png" }) : null;
+
+    if (typeof navigator !== "undefined" && typeof navigator.share === "function") {
+      const canShareFile = !!(file && typeof navigator.canShare === "function" && navigator.canShare({ files: [file] }));
+      if (canShareFile) {
+        try {
+          await navigator.share({ title: shareTitle, text: shareText, files: [file] });
+          return;
+        } catch (err) {
+          if (err && err.name === "AbortError") return;
+          // केही मोबाइल ब्राउजरले files + text सँगै नमान्ने हुँदा files मात्र प्रयास गर्ने
+          try {
+            await navigator.share({ title: shareTitle, files: [file] });
+            return;
+          } catch (err2) {
+            if (err2 && err2.name === "AbortError") return;
+          }
+        }
+      }
+      try {
+        await navigator.share({ title: shareTitle, text: shareText });
+        return;
+      } catch (err3) {
+        if (err3 && err3.name === "AbortError") return;
+      }
+    }
+
+    // डेस्कटप वा शेयर समर्थन नभएको ब्राउजरमा सुरक्षित विकल्प
+    let copied = false;
+    if (typeof navigator !== "undefined" && navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+      try {
+        await navigator.clipboard.writeText(shareText);
+        copied = true;
+      } catch (_) {}
+    }
+    triggerBlobDownload(blob, filename);
+    alert(copied
+      ? "यो ब्राउजरमा सिधा Share समर्थित नभएकाले इमेज (PNG) डाउनलोड गरियो र सन्देश क्लिपबोर्डमा कपी गरियो।"
+      : "यो ब्राउजरमा सिधा Share समर्थित नभएकाले इमेज (PNG) डाउनलोड गरियो।");
+  } catch (err) {
+    alert("पठाउन सकिएन: " + (err && err.message ? err.message : "त्रुटि"));
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = origLabel;
+    }
+  }
+}
+
 async function exportActiveYajmanDetail(format) {
   if (activeDetailIdx < 0 || !yajmanList[activeDetailIdx]) return;
   const btn = format === "pdf" ? detailExportPdfBtn : detailExportImgBtn;
@@ -3908,6 +4020,12 @@ if (detailEditBtn) {
     closeDetailModal();
     if (idx >= 0) openYajmanModal(idx);
   });
+}
+if (detailShareTithiBtn) {
+  detailShareTithiBtn.addEventListener("click", () => shareActiveYajmanDetail("tithi"));
+}
+if (detailShareFullBtn) {
+  detailShareFullBtn.addEventListener("click", () => shareActiveYajmanDetail("full"));
 }
 if (detailExportImgBtn) {
   detailExportImgBtn.addEventListener("click", () => exportActiveYajmanDetail("image"));
