@@ -812,6 +812,16 @@ mark.hl{background:#fff176;color:#000;padding:0 2px;border-radius:2px}
 .fg-remove{background:#fff !important;color:#8a2a1f !important;border:1px solid #d8b0a8 !important;font-size:.88rem !important}
 .fg-remove:hover{background:#fbe9e7 !important}
 .fg-plus:focus-visible,.fg-remove:focus-visible{outline:2px solid #b3742a;outline-offset:2px}
+#pinModal{z-index:12500}
+.pin-dialog{max-width:360px !important}
+.pin-desc{margin:0 0 10px;font-size:.9rem;font-weight:700;color:#4a3222}
+.pin-input{
+  width:100%;box-sizing:border-box;padding:10px 12px;border:1.5px solid #b9aa94;border-radius:9px;
+  font-size:1.25rem;font-weight:800;letter-spacing:.28em;text-align:center;color:#2a120a;background:#fffdf8;
+}
+.pin-input:focus{outline:2px solid #7c1919;border-color:#7c1919}
+.pin-error{margin:8px 0 0;color:#b71c1c;font-size:.84rem;font-weight:700}
+.btn-pin-lock{background:rgba(46,160,90,.28) !important;border-color:rgba(165,243,190,.65) !important}
 .sanskrit-hover-tip{
   position:fixed;z-index:12000;pointer-events:none;
   background:#2b120e;color:#fff8ec;border:1px solid #d49b4b;border-radius:8px;

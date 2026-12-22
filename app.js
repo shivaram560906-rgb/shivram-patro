@@ -78,6 +78,97 @@ const detailShareTithiBtn = document.getElementById("detailShareTithiBtn");
 const detailShareFullBtn = document.getElementById("detailShareFullBtn");
 const detailExportImgBtn = document.getElementById("detailExportImgBtn");
 const detailExportPdfBtn = document.getElementById("detailExportPdfBtn");
+const pinModalEl = document.getElementById("pinModal");
+const pinFormEl = document.getElementById("pinForm");
+const pinInputEl = document.getElementById("pinInput");
+const pinErrorEl = document.getElementById("pinError");
+const closePinBtn = document.getElementById("closePinBtn");
+const cancelPinBtn = document.getElementById("cancelPinBtn");
+const lockEditBtn = document.getElementById("lockEditBtn");
+
+const EDIT_PIN_CODE = "560906";
+let editPinUnlocked = false;
+let pendingPinResolve = null;
+
+function normalizePinDigits(raw) {
+  const nep = "०१२३४५६७८९";
+  return String(raw == null ? "" : raw)
+    .replace(/[०-९]/g, ch => String(nep.indexOf(ch)))
+    .trim();
+}
+
+function updatePinLockBadge() {
+  if (lockEditBtn) lockEditBtn.hidden = !editPinUnlocked;
+}
+
+function closePinModal(ok) {
+  if (pinModalEl) pinModalEl.hidden = true;
+  if (pinInputEl) pinInputEl.value = "";
+  if (pinErrorEl) pinErrorEl.hidden = true;
+  const resolve = pendingPinResolve;
+  pendingPinResolve = null;
+  if (typeof resolve === "function") resolve(!!ok);
+}
+
+function requireEditPin(onAllowed, onDenied) {
+  if (editPinUnlocked) {
+    if (typeof onAllowed === "function") onAllowed();
+    return Promise.resolve(true);
+  }
+  if (!pinModalEl || !pinFormEl || !pinInputEl) {
+    const entered = normalizePinDigits(typeof prompt === "function" ? prompt("नयाँ इन्ट्रि वा सम्पादन गर्न पिन हाल्नुहोस्:") : "");
+    if (entered === EDIT_PIN_CODE) {
+      editPinUnlocked = true;
+      updatePinLockBadge();
+      if (typeof onAllowed === "function") onAllowed();
+      return Promise.resolve(true);
+    }
+    if (typeof onDenied === "function") onDenied();
+    return Promise.resolve(false);
+  }
+  if (pendingPinResolve) closePinModal(false);
+  return new Promise(resolve => {
+    pendingPinResolve = ok => {
+      if (ok) {
+        if (typeof onAllowed === "function") onAllowed();
+      } else if (typeof onDenied === "function") {
+        onDenied();
+      }
+      resolve(ok);
+    };
+    pinInputEl.value = "";
+    if (pinErrorEl) pinErrorEl.hidden = true;
+    pinModalEl.hidden = false;
+    setTimeout(() => { try { pinInputEl.focus(); } catch (_) {} }, 30);
+  });
+}
+
+if (pinFormEl) {
+  pinFormEl.addEventListener("submit", e => {
+    e.preventDefault();
+    const entered = normalizePinDigits(pinInputEl ? pinInputEl.value : "");
+    if (entered === EDIT_PIN_CODE) {
+      editPinUnlocked = true;
+      updatePinLockBadge();
+      closePinModal(true);
+      return;
+    }
+    if (pinErrorEl) pinErrorEl.hidden = false;
+    if (pinInputEl) {
+      pinInputEl.focus();
+      pinInputEl.select();
+    }
+  });
+}
+if (closePinBtn) closePinBtn.addEventListener("click", () => closePinModal(false));
+if (cancelPinBtn) cancelPinBtn.addEventListener("click", () => closePinModal(false));
+if (pinModalEl) pinModalEl.addEventListener("click", e => { if (e.target === pinModalEl) closePinModal(false); });
+if (lockEditBtn) {
+  lockEditBtn.addEventListener("click", () => {
+    editPinUnlocked = false;
+    updatePinLockBadge();
+  });
+}
 const jsonImportInput = document.getElementById("jsonImportInput");
 const gotraImportInput = document.getElementById("gotraImportInput");
 const notifBanner = document.getElementById("notifBanner");
@@ -1160,11 +1251,13 @@ function renderYajmanTab() {
     const delBtn = e.target.closest(".js-del-yj");
     if (delBtn) {
       const idx = +delBtn.dataset.idx;
-      const name = (yajmanList[idx] && yajmanList[idx]["नाम"]) ? yajmanList[idx]["नाम"] : "यो यजमान";
-      if (!confirm(`के तपाईं "${name}" को विवरण मेटाउन चाहनुहुन्छ?`)) return;
-      yajmanList.splice(idx, 1);
-      saveYajmans();
-      renderYajmanTab();
+      requireEditPin(() => {
+        const name = (yajmanList[idx] && yajmanList[idx]["नाम"]) ? yajmanList[idx]["नाम"] : "यो यजमान";
+        if (!confirm(`के तपाईं "${name}" को विवरण मेटाउन चाहनुहुन्छ?`)) return;
+        yajmanList.splice(idx, 1);
+        saveYajmans();
+        renderYajmanTab();
+      });
       return;
     }
     const jumpBtn = e.target.closest(".js-jump-patro");
@@ -1192,16 +1285,18 @@ function renderYajmanTab() {
     const idx = +moveSel.dataset.idx;
     if (!yajmanList[idx]) return;
     const val = moveSel.value;
-    if (val === "reset") {
-      delete yajmanList[idx]["सोह्र श्राद्ध सरेको तिथि"];
-    } else {
-      const num = parseInt(val, 10);
-      if ((num >= 1 && num <= 14) || num === 30) {
-        yajmanList[idx]["सोह्र श्राद्ध सरेको तिथि"] = num;
+    requireEditPin(() => {
+      if (val === "reset") {
+        delete yajmanList[idx]["सोह्र श्राद्ध सरेको तिथि"];
+      } else {
+        const num = parseInt(val, 10);
+        if ((num >= 1 && num <= 14) || num === 30) {
+          yajmanList[idx]["सोह्र श्राद्ध सरेको तिथि"] = num;
+        }
       }
-    }
-    saveYajmans();
-    renderYajmanTab();
+      saveYajmans();
+      renderYajmanTab();
+    }, () => renderYajmanBody());
   });
   listContainer.addEventListener("keydown", e => {
     if (e.key !== "Enter" && e.key !== " ") return;
@@ -1232,15 +1327,17 @@ function renderYajmanTab() {
     b.addEventListener("click", () => { yajmanState.subtab = b.dataset.subtab; renderYajmanTab(); });
   });
   document.getElementById("addYajmanBtn").addEventListener("click", () => openYajmanModal(-1));
-  document.getElementById("importJsonBtn").addEventListener("click", () => jsonImportInput.click());
+  document.getElementById("importJsonBtn").addEventListener("click", () => requireEditPin(() => jsonImportInput.click()));
   document.getElementById("exportJsonBtn").addEventListener("click", exportYajmanJson);
   document.getElementById("resetYajmanBtn").addEventListener("click", () => {
-    if (!confirm("के तपाईं डिफल्ट यजमान सूची पुनः लोड गर्न चाहनुहुन्छ? हाल गरिएका परिवर्तनहरू हट्नेछन्।")) return;
-    if (Array.isArray(window.INITIAL_YAJMAN_ENTRIES)) {
-      yajmanList = JSON.parse(JSON.stringify(window.INITIAL_YAJMAN_ENTRIES));
-      saveYajmans();
-      renderYajmanTab();
-    }
+    requireEditPin(() => {
+      if (!confirm("के तपाईं डिफल्ट यजमान सूची पुनः लोड गर्न चाहनुहुन्छ? हाल गरिएका परिवर्तनहरू हट्नेछन्।")) return;
+      if (Array.isArray(window.INITIAL_YAJMAN_ENTRIES)) {
+        yajmanList = JSON.parse(JSON.stringify(window.INITIAL_YAJMAN_ENTRIES));
+        saveYajmans();
+        renderYajmanTab();
+      }
+    });
   });
 }
 
@@ -2948,6 +3045,10 @@ function handleFormGenderToggle() {
 }
 
 function openYajmanModal(idx) {
+  if (!editPinUnlocked) {
+    requireEditPin(() => openYajmanModal(idx));
+    return;
+  }
   editIndexEl.value = String(idx);
   tithiRowsContainer.innerHTML = "";
   refreshGotraDatalist();
@@ -3246,16 +3347,18 @@ function renderGotrawaliTab() {
     const gVal = gInG.value.trim();
     const tVal = gInT.value.trim();
     if (!gVal) return;
-    if (gotraState.editIdx >= 0 && gotraList[gotraState.editIdx]) {
-      gotraList[gotraState.editIdx] = { "गोत्र": gVal, "थर": tVal };
-      gotraState.editIdx = -1;
-    } else {
-      gotraList.push({ "गोत्र": gVal, "थर": tVal });
-    }
-    gotraState.inputGotra = "";
-    gotraState.inputThar = "";
-    saveGotras();
-    renderGotrawaliTab();
+    requireEditPin(() => {
+      if (gotraState.editIdx >= 0 && gotraList[gotraState.editIdx]) {
+        gotraList[gotraState.editIdx] = { "गोत्र": gVal, "थर": tVal };
+        gotraState.editIdx = -1;
+      } else {
+        gotraList.push({ "गोत्र": gVal, "थर": tVal });
+      }
+      gotraState.inputGotra = "";
+      gotraState.inputThar = "";
+      saveGotras();
+      renderGotrawaliTab();
+    });
   });
 
   const cancelBtn = document.getElementById("gCancelEditBtn");
@@ -3282,7 +3385,7 @@ function renderGotrawaliTab() {
     onGotraSearch();
   });
 
-  document.getElementById("gImportBtn").addEventListener("click", () => gotraImportInput.click());
+  document.getElementById("gImportBtn").addEventListener("click", () => requireEditPin(() => gotraImportInput.click()));
   document.getElementById("gExportBtn").addEventListener("click", () => {
     if (typeof Blob === "undefined" || typeof URL === "undefined") return;
     const blob = new Blob([JSON.stringify(gotraList, null, 2)], { type: "application/json" });
@@ -3293,35 +3396,41 @@ function renderGotrawaliTab() {
     URL.revokeObjectURL(a.href);
   });
   document.getElementById("gResetBtn").addEventListener("click", () => {
-    if (!confirm("के तपाईं डिफल्ट गोत्रावली पुनः लोड गर्न चाहनुहुन्छ? हाल गरिएका परिवर्तनहरू हट्नेछन्।")) return;
-    if (Array.isArray(window.INITIAL_GOTRA_ENTRIES)) {
-      gotraList = JSON.parse(JSON.stringify(window.INITIAL_GOTRA_ENTRIES));
-      gotraState.selectedIdx = -1;
-      gotraState.editIdx = -1;
-      saveGotras();
-      renderGotrawaliTab();
-    }
+    requireEditPin(() => {
+      if (!confirm("के तपाईं डिफल्ट गोत्रावली पुनः लोड गर्न चाहनुहुन्छ? हाल गरिएका परिवर्तनहरू हट्नेछन्।")) return;
+      if (Array.isArray(window.INITIAL_GOTRA_ENTRIES)) {
+        gotraList = JSON.parse(JSON.stringify(window.INITIAL_GOTRA_ENTRIES));
+        gotraState.selectedIdx = -1;
+        gotraState.editIdx = -1;
+        saveGotras();
+        renderGotrawaliTab();
+      }
+    });
   });
 
   const startEditGotra = idx => {
     if (!gotraList[idx]) return;
-    gotraState.editIdx = idx;
-    gotraState.selectedIdx = idx;
-    gotraState.inputGotra = gotraList[idx]["गोत्र"] || "";
-    gotraState.inputThar = gotraList[idx]["थर"] || "";
-    renderGotrawaliTab();
-    const el = document.getElementById("gInputGotra");
-    if (el) el.focus();
+    requireEditPin(() => {
+      gotraState.editIdx = idx;
+      gotraState.selectedIdx = idx;
+      gotraState.inputGotra = gotraList[idx]["गोत्र"] || "";
+      gotraState.inputThar = gotraList[idx]["थर"] || "";
+      renderGotrawaliTab();
+      const el = document.getElementById("gInputGotra");
+      if (el) el.focus();
+    });
   };
   const deleteGotra = idx => {
     if (!gotraList[idx]) return;
-    const gName = gotraList[idx]["गोत्र"] || "यो गोत्र";
-    if (!confirm(`के तपाईं "${gName}" लाई गोत्रावलीबाट हटाउन चाहनुहुन्छ?`)) return;
-    gotraList.splice(idx, 1);
-    if (gotraState.selectedIdx === idx) gotraState.selectedIdx = -1;
-    if (gotraState.editIdx === idx) { gotraState.editIdx = -1; gotraState.inputGotra = ""; gotraState.inputThar = ""; }
-    saveGotras();
-    renderGotrawaliTab();
+    requireEditPin(() => {
+      const gName = gotraList[idx]["गोत्र"] || "यो गोत्र";
+      if (!confirm(`के तपाईं "${gName}" लाई गोत्रावलीबाट हटाउन चाहनुहुन्छ?`)) return;
+      gotraList.splice(idx, 1);
+      if (gotraState.selectedIdx === idx) gotraState.selectedIdx = -1;
+      if (gotraState.editIdx === idx) { gotraState.editIdx = -1; gotraState.inputGotra = ""; gotraState.inputThar = ""; }
+      saveGotras();
+      renderGotrawaliTab();
+    });
   };
 
   tbodyEl.addEventListener("click", e => {
@@ -4017,8 +4126,11 @@ if (detailModalEl) detailModalEl.addEventListener("click", e => { if (e.target =
 if (detailEditBtn) {
   detailEditBtn.addEventListener("click", () => {
     const idx = activeDetailIdx;
-    closeDetailModal();
-    if (idx >= 0) openYajmanModal(idx);
+    if (idx < 0) return;
+    requireEditPin(() => {
+      closeDetailModal();
+      openYajmanModal(idx);
+    });
   });
 }
 if (detailShareTithiBtn) {
@@ -4036,7 +4148,8 @@ if (detailExportPdfBtn) {
 if (typeof document !== "undefined" && typeof document.addEventListener === "function") {
   document.addEventListener("keydown", e => {
     if (e.key !== "Escape") return;
-    if (modalEl && !modalEl.hidden) closeYajmanModal();
+    if (pinModalEl && !pinModalEl.hidden) closePinModal(false);
+    else if (modalEl && !modalEl.hidden) closeYajmanModal();
     else if (detailModalEl && !detailModalEl.hidden) closeDetailModal();
   });
 }
@@ -4049,6 +4162,10 @@ if (yajmanForm) {
 
 yajmanForm.addEventListener("submit", e => {
   e.preventDefault();
+  if (!editPinUnlocked) {
+    requireEditPin(() => yajmanForm.requestSubmit());
+    return;
+  }
   const idx = +editIndexEl.value;
   const base = idx >= 0 && yajmanList[idx] ? { ...yajmanList[idx] } : {};
   base["लिङ्ग"] = getSelectedFormGender();
